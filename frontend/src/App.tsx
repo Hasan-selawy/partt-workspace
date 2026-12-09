@@ -139,6 +139,7 @@ function Workspace({ user, onSession, theme, onTheme }: {
   const permitted = !(employee && ['clients', 'team'].includes(requested)) && (admin || requested !== 'drive')
   const page = permitted ? requested : 'dashboard'
   const wallOpen = page === 'wall'
+  const calendarOpen = page === 'calendar'
   const [tasks, setTasks] = useState<Task[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [team, setTeam] = useState<Account[]>([])
@@ -190,13 +191,15 @@ function Workspace({ user, onSession, theme, onTheme }: {
     let active = true
     const load = async () => {
       try {
-        const [tasks, dashboard, clients, team] = await Promise.all([
+        const [tasks, dashboard, clients, team, session] = await Promise.all([
           api<Task[]>('/tasks'), api<Dashboard>('/dashboard'),
           employee ? Promise.resolve([]) : api<Client[]>('/clients'),
           employee ? Promise.resolve([]) : api<Account[]>('/employees'),
+          employee && calendarOpen ? getSession() : null,
         ])
         if (active) {
           setTasks(tasks); setDashboard(dashboard); setClients(clients); setTeam(team); setFailure('')
+          if (session) onSession(session)
         }
       } catch (error) {
         if (active && error instanceof ApiError && error.status === 401) {
@@ -206,7 +209,15 @@ function Workspace({ user, onSession, theme, onTheme }: {
     }
     void load()
     return () => { active = false }
-  }, [employee, reload, onSession, wallOpen])
+  }, [employee, reload, onSession, wallOpen, calendarOpen])
+
+  useEffect(() => {
+    if (!calendarOpen) return
+    const refreshCalendar = () => setReload(value => value + 1)
+    window.addEventListener('focus', refreshCalendar)
+    const timer = window.setInterval(refreshCalendar, 60_000)
+    return () => { clearInterval(timer); window.removeEventListener('focus', refreshCalendar) }
+  }, [calendarOpen])
 
   function reset() {
     setFilter('all'); setStatus(''); setPriority(''); setClientFilter(null); setAssigneeFilter(null); setQuery(''); setPageNumber(1)
@@ -237,6 +248,22 @@ function Workspace({ user, onSession, theme, onTheme }: {
       setReload(value => value + 1)
       setToast('Status updated.')
     } catch (error) { setActionError(message(error)) }
+  }
+
+  async function changeDeadline(task: Task, deadline: string | null) {
+    if (task.deadline === deadline) return
+    setActionError('')
+    try {
+      const saved = await api<Task>(`/tasks/${task.id}/details`, {
+        method: 'PATCH', body: JSON.stringify({ changeDeadline: true, deadline }),
+      })
+      setTasks(items => items.map(item => item.id === saved.id ? saved : item))
+      setReload(value => value + 1)
+      setToast(deadline ? 'Deadline moved to ' + dueLabel(deadline) + '.' : 'Deadline removed.')
+    } catch (error) {
+      setActionError(message(error))
+      setReload(value => value + 1)
+    }
   }
 
   const title = page === 'tasks' && employee ? 'My tasks' : titles[page]
@@ -340,7 +367,7 @@ function Workspace({ user, onSession, theme, onTheme }: {
             <ProgressPanel title="Employee workload" items={dashboard.workload} workload onSelect={person => { go('tasks'); setAssigneeFilter(person) }} />
             <ProgressPanel title="Progress by client" items={dashboard.clients} onSelect={client => { go('tasks'); setClientFilter(client.id) }} />
           </div>}
-          {page === 'calendar' && <TeamCalendar user={user} />}
+          {page === 'calendar' && <TeamCalendar user={user} tasks={tasks} onOpen={openTask} onDeadline={changeDeadline} />}
           {page === 'clients' && <Clients clients={clients} tasks={tasks} filters={projectPersonFilters} onEdit={setClientEditor} onOpenTask={setEditor}
             onViewTasks={client => { go('tasks', false); setClientFilter(client.id); setPageNumber(1) }} />}
           {page === 'team' && <Team team={team} tasks={tasks} admin={admin} onEdit={setAccountEditor} onNew={() => setAccountEditor(null)}

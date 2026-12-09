@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Plus } from 'lucide-react'
 import { api, message } from '../api'
 import { dateKey, shiftDate } from '../dashboard'
-import type { Account } from '../types'
+import type { Account, Task } from '../types'
+import { TaskDragContext, TaskDragItem, TaskDropZone } from './TaskDrag'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import './calendar.css'
@@ -77,7 +78,13 @@ function EventEditor({ day, entry, onClose, onSave, onDelete, onConflict }: {
   </Dialog>
 }
 
-export function TeamCalendar({ user }: { user: Account }) {
+export function TeamCalendar({ user, tasks, onOpen, onDeadline }: {
+  user: Account
+  tasks: Task[]
+  onOpen: (task: Task) => void
+  onDeadline: (task: Task, deadline: string | null) => Promise<void>
+}) {
+  const maySchedule = user.role !== 'EMPLOYEE' || user.editDeadlines
   const today = dateKey(new Date())
   const [day, setDay] = useState(today)
   const month = day.slice(0, 7) + '-01'
@@ -118,7 +125,22 @@ export function TeamCalendar({ user }: { user: Account }) {
     return entries.filter(entry => entry.startsAt < next && entry.endsAt > key + 'T00:00:00')
   }
   const daily = onDay(day)
-  return <>
+  const byDate = new Map<string | null, Task[]>()
+  for (const task of tasks) {
+    const group = byDate.get(task.deadline) ?? []
+    group.push(task)
+    byDate.set(task.deadline, group)
+  }
+  const due = byDate.get(day) ?? []
+  const undated = byDate.get(null) ?? []
+  function taskChip(task: Task, source: string) {
+    return <TaskDragItem key={task.id} task={task} source={source} disabled={!maySchedule} className="cal-task">
+      <button className="cal-task-title" title={task.title} onClick={() => onOpen(task)}>{task.title}</button>
+    </TaskDragItem>
+  }
+  return <TaskDragContext onMove={async (task, target) => {
+    if (maySchedule) await onDeadline(task, target === 'undated' ? null : target)
+  }}>
     <div className="calendar-layout">
       <section className="panel calendar-month"><div className="panel-heading">
         <h2>{dateText(month, { month: 'long', year: 'numeric' })}</h2>
@@ -129,17 +151,21 @@ export function TeamCalendar({ user }: { user: Account }) {
       <div className="calendar-grid">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(text => <span className="weekday" key={text}>{text}</span>)}
         {Array.from({length: Math.ceil((offset + length) / 7) * 7}, (_, i) => {
           const key = shiftDate(month, i - offset)
-          if (!key.startsWith(month.slice(0, 7))) return <span key={key} className="cal-outside" />
-          const items = onDay(key)
-          return <button key={key} aria-label={key + ', ' + items.length + ' events'} aria-pressed={key === day}
-            className={'cal-day' + (key === today ? ' cal-today' : '')} onClick={() => { setDay(key); setNotice('') }}>
-            <span>{Number(key.slice(-2))}</span>
+          const inMonth = key.startsWith(month.slice(0, 7))
+          const items = inMonth ? onDay(key) : []
+          const deadlines = byDate.get(key) ?? []
+          const hidden = Math.max(0, items.length - 2) + Math.max(0, deadlines.length - 2)
+          return <TaskDropZone id={key} key={key} className={'cal-day' + (key === day ? ' cal-selected' : '') + (inMonth ? '' : ' cal-outside')}>
+            <button className={'date-target' + (key === today ? ' date-today' : '')}
+              aria-label={key + ', ' + deadlines.length + ' tasks, ' + items.length + ' events'} aria-pressed={key === day}
+              onClick={() => { setDay(key); setNotice('') }}>{Number(key.slice(-2))}</button>
             {items.slice(0, 2).map(entry => <small key={entry.id} className={'cal-tag tag-' + entry.kind}>{entry.title}</small>)}
-            {items.length > 2 && <small>+{items.length - 2}</small>}
-          </button>
+            {deadlines.slice(0, 2).map(task => taskChip(task, 'grid'))}
+            {hidden > 0 && <small>+{hidden} more</small>}
+          </TaskDropZone>
         })}
       </div></section>
-      <section className="panel calendar-agenda"><div className="panel-heading"><div>
+      <div className="calendar-side"><section className="panel calendar-agenda"><div className="panel-heading"><div>
         <h2>{dateText(day, {weekday: 'short', day: 'numeric', month: 'short'})}</h2><p>Team agenda · Amman time</p>
       </div><Button size="sm" onClick={() => { setNotice(''); setEditor(null) }}><Plus size={15} /> New event</Button></div>
       {error && <div className="form-error" role="alert">{error} <button onClick={refresh}>Retry</button></div>}
@@ -152,11 +178,19 @@ export function TeamCalendar({ user }: { user: Account }) {
         <div className="agenda-meta"><small>Organized by {entry.creatorName}</small>
           {(entry.creatorId === user.id || user.role === 'ADMIN') && <Button variant="outline" size="sm" onClick={() => setEditor(entry)}>Edit event</Button>}</div>
       </article>)}
-      {!error && data?.month === month && !daily.length && <div className="empty"><CalendarDays /><h3>No events scheduled</h3></div>}
+      {due.length > 0 && <div className="calendar-task-list"><h3>Tasks due</h3>{due.map(task => taskChip(task, 'agenda'))}</div>}
+      {!error && due.length === 0 && data?.month === month && !daily.length && <div className="empty"><CalendarDays /><h3>No events scheduled</h3></div>}
       </section>
+      <TaskDropZone id="undated" className="panel unscheduled-tasks">
+        <div className="panel-heading"><div><h2>No deadline</h2>
+          {maySchedule && <p>Drag a task onto a date to schedule it, or drop it here to clear its deadline.</p>}
+        </div></div>
+        {undated.length ? <div className="calendar-task-list">{undated.map(task => taskChip(task, 'undated'))}</div>
+          : <p className="no-undated">All tasks have a deadline.</p>}
+      </TaskDropZone></div>
     </div>
     {editor !== undefined && <EventEditor day={day} entry={editor} onClose={() => setEditor(undefined)} onConflict={refresh}
       onSave={saved => { setDay(saved.startsAt.slice(0,10)); setEditor(undefined); setNotice('Event saved.'); refresh() }}
       onDelete={() => { setEditor(undefined); setNotice('Event deleted.'); refresh() }} />}
-  </>
+  </TaskDragContext>
 }

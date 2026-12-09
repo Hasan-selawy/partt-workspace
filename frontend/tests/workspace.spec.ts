@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Locator } from '@playwright/test'
 
 async function signIn(page: Page, role: 'Admin' | 'Manager' | 'Employee') {
   await page.goto('/?signIn=1')
@@ -215,5 +215,108 @@ test('an admin can grant and revoke employee deadline editing in a running sessi
     await grant.setChecked(original)
     await save.click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+})
+
+async function createMoveTask(page: Page) {
+  const { csrf } = await (await page.request.get('/api/session')).json()
+  const people: { id: number; name: string }[] = await (await page.request.get('/api/employees')).json()
+  const title = 'Schedule proof ' + Date.now()
+  const response = await page.request.post('/api/tasks', {
+    headers: { 'X-CSRF-TOKEN': csrf }, data: {
+      title, status: 'TODO', priority: 'NORMAL', notes: '', description: '', deadline: null,
+      assigneeIds: [people.find(person => person.name === 'Olivia Chen')!.id],
+    },
+  })
+  expect(response.ok()).toBe(true)
+  const { id } = await response.json()
+  return { title, id, remove: () => page.request.delete('/api/tasks/' + id, { headers: { 'X-CSRF-TOKEN': csrf } }) }
+}
+
+async function dragTask(page: Page, handle: Locator, target: Locator) {
+  await handle.scrollIntoViewIfNeeded()
+  const from = await handle.boundingBox()
+  expect(from).not.toBeNull()
+  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from!.x + from!.width / 2 + 8, from!.y + from!.height / 2, { steps: 3 })
+  await target.scrollIntoViewIfNeeded()
+  const to = await target.boundingBox()
+  expect(to).not.toBeNull()
+  await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 12 })
+  await expect(target).toHaveClass(/drop-active/)
+  await page.mouse.up()
+}
+
+test('move a task by mouse and keyboard between Kanban lanes and calendar dates', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1050 })
+  await signIn(page, 'Manager')
+  const task = await createMoveTask(page)
+  const zone = (key: string) => page.locator('[data-drop-zone="' + key + '"]')
+  const move = (key: string) => zone(key).getByRole('button', { name: 'Move ' + task.title, exact: true })
+  try {
+    await page.goto('/#board')
+    await page.reload()
+    await dragTask(page, move('TODO'), zone('WAITING'))
+    await expect(move('WAITING')).toBeVisible()
+    await move('WAITING').focus()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('ArrowRight')
+    await expect(zone('DONE')).toHaveClass(/drop-active/)
+    await page.keyboard.press('Space')
+    await expect(move('DONE')).toBeVisible()
+    await page.reload()
+    await expect(move('DONE')).toBeVisible()
+    await page.getByRole('button', { name: 'Calendar', exact: true }).click()
+    const days = page.locator('.cal-day:not(.cal-outside)')
+    const first = (await days.nth(3).getAttribute('data-drop-zone'))!
+    const second = (await days.nth(4).getAttribute('data-drop-zone'))!
+    await dragTask(page, move('undated'), zone(first))
+    await expect(move(first)).toBeVisible()
+    await page.route('**/api/tasks/' + task.id + '/details', route => route.fulfill({ status: 403,
+      contentType: 'application/json', body: JSON.stringify({ detail: 'Deadline editing permission was revoked.' }) }), { times: 1 })
+    await dragTask(page, move(first), zone(second))
+    await expect(page.getByRole('alert')).toContainText('Deadline editing permission was revoked.')
+    await expect(move(first)).toBeVisible()
+    await dragTask(page, move(first), zone(second))
+    await expect(move(second)).toBeVisible()
+    await page.reload()
+    await expect(move(second)).toBeVisible()
+    expect((await (await page.request.get('/api/tasks/' + task.id)).json()).status).toBe('DONE')
+    await dragTask(page, move(second), zone('undated'))
+    await expect(move('undated')).toBeVisible()
+    expect((await (await page.request.get('/api/tasks/' + task.id)).json()).deadline).toBeNull()
+  } finally { await task.remove() }
+})
+
+test('employee without deadline permission can move status by touch and see a read-only calendar task', async ({ page, browser, baseURL }) => {
+  await signIn(page, 'Admin')
+  const task = await createMoveTask(page)
+  const employee = await browser.newPage({ baseURL, hasTouch: true, viewport: { width: 1080, height: 900 } })
+  try {
+    await signIn(employee, 'Employee')
+    await employee.getByRole('button', { name: 'Calendar', exact: true }).click()
+    const unscheduled = employee.locator('[data-drop-zone="undated"]')
+    await expect(unscheduled.getByRole('button', { name: task.title, exact: true })).toBeVisible()
+    await expect(unscheduled.getByRole('button', { name: 'Move ' + task.title })).toHaveCount(0)
+    await employee.getByRole('button', { name: 'Kanban board' }).click()
+    const grip = employee.getByRole('button', { name: 'Move ' + task.title, exact: true })
+    const target = employee.locator('[data-drop-zone="IN_PROGRESS"]')
+    await grip.scrollIntoViewIfNeeded()
+    const gripBox = (await grip.boundingBox())!
+    const laneBox = (await target.boundingBox())!
+    const from = { x: gripBox.x + gripBox.width / 2, y: gripBox.y + gripBox.height / 2 }
+    const to = { x: laneBox.x + laneBox.width / 2, y: laneBox.y + 50 }
+    const touches = await employee.context().newCDPSession(employee)
+    await touches.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+    await expect(employee.locator('.drag-preview')).toContainText(task.title)
+    await touches.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [to] })
+    await expect(target).toHaveClass(/drop-active/)
+    await touches.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(target.getByRole('button', { name: task.title, exact: true })).toBeVisible()
+    expect((await (await page.request.get('/api/tasks/' + task.id)).json()).status).toBe('IN_PROGRESS')
+  } finally {
+    await employee.close()
+    await task.remove()
   }
 })

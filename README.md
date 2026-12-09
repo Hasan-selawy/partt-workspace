@@ -45,6 +45,8 @@ Each assigned employee sees the same task and status. Deactivation revokes sign-
 ## Find work, schedule an event, or grant access
 
 - In **All tasks**, **Kanban board**, or **Clients**, select a **Person**, a **Project**, or both. Projects use the client names from the imported spreadsheet. Shared tasks appear once for each matching search. In the client directory, **View client tasks** carries the person filter into the task table.
+- On the **Kanban board**, drag a task into a status column to move it for all assignees. In **Calendar**, drag a task to a day to change its deadline, or to **No deadline** to unschedule it. Calendar moves use the employee’s deadline permission. You can also open the task to pick any date.
+- On touchscreens, hold the grip briefly and drag. With a keyboard, focus the **Move** grip, press **Space**, use the arrow keys to choose a destination, and press **Space** to drop or **Escape** to cancel.
 - Open **Calendar**, select a date, and choose **New event**. Set the type, start and end, and optional location and notes. Everyone signed in can see the entry. The organizer and administrators can edit or delete it. Times use Amman time, including when someone opens the workspace abroad.
 - As an administrator, open **Team**, choose **Edit** beside an employee, and select permissions under **Permissions on assigned tasks**. Deadline, priority, and notes editing are independent. Save the account to apply changes immediately to future edits, including in existing sessions. Employees can reopen a task to see the updated controls. Task activity records who made each change.
 

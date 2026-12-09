@@ -449,3 +449,13 @@ input[type=checkbox] { appearance: auto; accent-color: #7456e8; }
   .heading-actions .date-chip { display: none; }
   .brand-banner-art { right: 0; opacity: .7; }
 }
+
+.task-movable { position: relative; cursor: grab; }
+.drag-grip { color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: grab; user-select: none; }
+.drag-grip:active { cursor: grabbing; }
+.drag-source { opacity: .5; }
+.drop-active { box-shadow: inset 0 0 0 2px var(--purple); background: var(--purple-soft); }
+.drag-preview { display: flex; align-items: center; gap: 5px; max-width: 260px; padding: 7px 9px; border: 1px solid var(--purple); background: var(--surface); color: var(--text); box-shadow: 0 4px 14px #17113329; border-radius: 7px; font-size: 13px; overflow-wrap: anywhere; cursor: grabbing; }
+.drag-preview svg { flex: none; }
+.kanban article .drag-grip { position: absolute; top: 5px; left: 3px; width: 20px; height: 22px; }
+.kanban article .text-link { margin-left: 17px; }

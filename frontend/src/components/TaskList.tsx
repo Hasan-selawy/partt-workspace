@@ -2,6 +2,7 @@ import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, El
 import { dueLabel, metricLabels, priorityLabels, relativeDeadline, statusLabels, type TaskFilter, type Sort } from '../dashboard'
 import type { Priority, Status, Task } from '../types'
 import { ProjectPersonFilters, type ProjectPersonFilterProps } from './ProjectPersonFilters'
+import { TaskDragContext, TaskDropZone, TaskDragItem } from './TaskDrag'
 import { Avatar } from './visuals'
 import { Button } from './ui/button'
 
@@ -26,7 +27,7 @@ export function TaskList({ tasks, filter, onFilter, status, onStatus, priority, 
   tasks: Task[]; filter: TaskFilter; onFilter: (filter: TaskFilter) => void
   status: Status | ''; onStatus: (status: Status | '') => void
   priority: Priority | ''; onPriority: (priority: Priority | '') => void
-  onOpen: (task: Task) => void; onAdd?: () => void; onChangeStatus: (task: Task, status: Status) => void
+  onOpen: (task: Task) => void; onAdd?: () => void; onChangeStatus: (task: Task, status: Status) => Promise<void>
   title: string; count: number; today: string; employee: boolean; board: boolean
   sort: Sort; onSort: (sort: Sort) => void; page: number; onPage: (page: number) => void
   reset: () => void
@@ -41,7 +42,7 @@ export function TaskList({ tasks, filter, onFilter, status, onStatus, priority, 
 
   return <section className="panel task-panel" aria-label={title}>
     <div className="panel-heading">
-      <div><h2>{title}</h2><p>{employee ? 'Review your assignments and update your progress.' : 'Deadlines, priorities, and team assignments in one place.'}</p></div>
+      <div><h2>{title}</h2><p>{board ? 'Drag tasks between columns to change their status.' : employee ? 'Review your assignments and update your progress.' : 'Deadlines, priorities, and team assignments in one place.'}</p></div>
       {onAdd && <Button variant="outline" size="sm" onClick={onAdd}><Plus size={15} /> Add task</Button>}
     </div>
     <div className="task-toolbar">
@@ -67,19 +68,19 @@ export function TaskList({ tasks, filter, onFilter, status, onStatus, priority, 
       {tasks.length > 0 && (assigneeId !== null || client !== null) && <Button variant="ghost" size="sm" onClick={reset}>Clear filters</Button>}
     </div>
     {tasks.length ? <>
-      {board ? <div className="kanban">{Object.entries(statusLabels).map(([key, label]) => {
+      {board ? <TaskDragContext onMove={(task, target) => onChangeStatus(task, target as Status)}><div className="kanban">{Object.entries(statusLabels).map(([key, label]) => {
         const lane = tasks.filter(task => task.status === key)
-        return <div className="kanban-lane" key={key}><h3><StatusBadge status={key as Status} /><span>{lane.length}</span></h3>
-          {lane.length ? lane.map(task => <article key={task.id}>
+        return <TaskDropZone className="kanban-lane" key={key} id={key}><h3><StatusBadge status={key as Status} /><span>{lane.length}</span></h3>
+          {lane.length ? lane.map(task => <TaskDragItem as="article" task={task} source="board" key={task.id}>
             <button className="text-link" onClick={() => onOpen(task)}>{task.title}</button>
             <small>{task.clientName ?? 'No client'}</small>
             <div className="kanban-meta"><PriorityBadge priority={task.priority} /><span>{dueLabel(task.deadline)}</span><Assignees task={task} /></div>
-            <select aria-label={`Status for ${task.title}`} value={task.status} onChange={e => onChangeStatus(task, e.target.value as Status)}>
+            <select aria-label={`Status for ${task.title}`} value={task.status} onMouseDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()} onChange={e => onChangeStatus(task, e.target.value as Status)}>
               {Object.entries(statusLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
             </select>
-          </article>) : <p>No {label.toLowerCase()} tasks</p>}
-        </div>
-      })}</div> : <div className="task-table-wrap">
+          </TaskDragItem>) : <p>No {label.toLowerCase()} tasks</p>}
+        </TaskDropZone>
+      })}</div></TaskDragContext> : <div className="task-table-wrap">
         <table className="task-table">
           <thead><tr><th scope="col">Task</th><th scope="col">Client</th><th scope="col">Assignees</th>
             <th scope="col">Due date</th><th scope="col">Priority</th><th scope="col">Status</th>
