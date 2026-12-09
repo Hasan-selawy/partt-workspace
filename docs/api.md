@@ -19,3 +19,28 @@ Use GET `/api/health` for a database-backed health check. Protected tasks return
 4. GET `/api/tasks/{taskId}/attachments/{id}` to download. Add `?preview=true` for supported inline types. Send a single HTTP range for partial content.
 
 The browser app runs on the same origin as these endpoints, and uploads remain associated with their initiating account.
+
+## Team calendar
+
+GET `/api/calendar?month=2026-01-01` lists workspace events overlapping the specified month. Event windows include their start and exclude their end. Timestamps represent local dates and times in `Asia/Amman`.
+
+Any signed-in member can POST `/api/calendar` with an event object like the following.
+
+```json
+{
+  "title": "Campaign review",
+  "kind": "MEETING",
+  "startsAt": "2026-01-16T09:00",
+  "endsAt": "2026-01-16T09:45",
+  "location": "Studio",
+  "notes": "Bring the latest concept boards."
+}
+```
+
+The supported kinds are `MEETING`, `EVENT`, `REMINDER`, and `OTHER`. To update, the organizer or an administrator sends the full event input and its last observed `version` to PUT `/api/calendar/{id}`. To delete, send DELETE `/api/calendar/{id}?version=N`. A stale version returns HTTP 409. Reload the calendar to retrieve the current version.
+
+## Delegated task editing
+
+Admins can use POST `/api/employees` or PUT `/api/employees/{id}` to set the employee account flags `editDeadlines`, `editPriorities`, and `editNotes`. New accounts default to false. Omitting a flag on update preserves the current setting for an employee. GET `/api/session` returns the caller’s current flags.
+
+PATCH `/api/tasks/{id}/details` accepts changed fields from an assigned employee. Send `{"changeDeadline":true,"deadline":null}` to clear a deadline. An ISO date sets a deadline. The other optional fields are `priority`, `notes`, and `status`. The server checks current permissions and assignment on every request. Requesting a forbidden change returns HTTP 403 and rolls back the entire update. An inaccessible task returns HTTP 404.

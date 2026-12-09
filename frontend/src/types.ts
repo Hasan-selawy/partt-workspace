@@ -1,6 +1,6 @@
 export type Person = { id: number; name: string; color: number }
 export type Role = 'ADMIN' | 'MANAGER' | 'EMPLOYEE'
-export type Account = Person & { email: string; role: Role; active: boolean }
+export type Account = Person & { email: string; role: Role; active: boolean; editDeadlines: boolean; editPriorities: boolean; editNotes: boolean }
 export type Session = { user: Account | null; csrf: string; demo: boolean }
 export type Client = { id: number; name: string; contact: string; email: string; notes: string; color: number; archived: boolean }
 export type Status = 'TODO' | 'IN_PROGRESS' | 'TO_DISCUSS' | 'WAITING' | 'DONE'

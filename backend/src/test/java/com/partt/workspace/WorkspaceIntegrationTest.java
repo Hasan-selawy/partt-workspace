@@ -210,6 +210,90 @@ class WorkspaceIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.clientId").value(client));
     }
 
+    @Test
+    void delegatedFieldsRequireAdminGrantAndCurrentAssignment() throws Exception {
+        var admin = login("admin@partt.test", PASSWORD);
+        var employee = login("olivia@partt.test", PASSWORD);
+        long person = accountId(employee.email);
+        var settings = json.createObjectNode().put("name", "Olivia Chen").put("email", employee.email)
+                .put("role", "EMPLOYEE").put("active", true).put("editDeadlines", true);
+        String account = "/api/employees/" + person;
+        long task = createTask(admin, "Delegated editing", null, "NORMAL", "TODO", person);
+        long privateTask = createTask(admin, "Outside assignment", null, "LOW", "TODO");
+        String details = "/api/tasks/" + task + "/details";
+        var change = json.createObjectNode().put("changeDeadline", true).put("deadline", "2026-05-12");
+        try {
+            http.perform(request(put(account), employee).contentType(MediaType.APPLICATION_JSON).content(settings.toString()))
+                    .andExpect(status().isForbidden());
+            http.perform(request(put(account), admin).contentType(MediaType.APPLICATION_JSON).content(settings.toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.editDeadlines").value(true));
+            http.perform(request(patch(details), employee).contentType(MediaType.APPLICATION_JSON).content(change.toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.deadline").value("2026-05-12"));
+            http.perform(request(patch("/api/tasks/" + privateTask + "/details"), employee)
+                    .contentType(MediaType.APPLICATION_JSON).content(change.toString())).andExpect(status().isNotFound());
+            change.put("priority", "HIGH").putNull("deadline");
+            http.perform(request(patch(details), employee).contentType(MediaType.APPLICATION_JSON).content(change.toString()))
+                    .andExpect(status().isForbidden());
+            http.perform(get("/api/tasks/" + task).session(employee.session)).andExpect(jsonPath("$.deadline").value("2026-05-12"));
+            http.perform(get("/api/tasks/" + task + "/activity").session(employee.session))
+                    .andExpect(jsonPath("$[0].event").value("DEADLINE_CHANGED"));
+            settings.put("editDeadlines", false).put("editPriorities", true).put("editNotes", true);
+            http.perform(request(put(account), admin).contentType(MediaType.APPLICATION_JSON).content(settings.toString()))
+                    .andExpect(status().isOk());
+            http.perform(request(patch(details), employee).contentType(MediaType.APPLICATION_JSON).content(change.toString()))
+                    .andExpect(status().isForbidden());
+            change.remove("changeDeadline");
+            change.remove("deadline");
+            change.put("notes", "Ready for review");
+            http.perform(request(patch(details), employee).contentType(MediaType.APPLICATION_JSON).content(change.toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.priority").value("HIGH"))
+                    .andExpect(jsonPath("$.notes").value("Ready for review"));
+        } finally {
+            settings.put("editDeadlines", false).put("editPriorities", false).put("editNotes", false);
+            http.perform(request(put(account), admin).contentType(MediaType.APPLICATION_JSON).content(settings.toString()))
+                    .andExpect(status().isOk());
+            for (long id : new long[]{task, privateTask}) {
+                http.perform(request(delete("/api/tasks/" + id), admin)).andExpect(status().isNoContent());
+            }
+        }
+    }
+
+    @Test
+    void sharedCalendarSpansMonthBoundariesAndProtectsEventChanges() throws Exception {
+        var owner = login("olivia@partt.test", PASSWORD);
+        var teammate = login("marcus@partt.test", PASSWORD);
+        var admin = login("admin@partt.test", PASSWORD);
+        var input = json.createObjectNode().put("title", "Late creative review").put("kind", "MEETING")
+                .put("startsAt", "2026-01-31T23:30").put("endsAt", "2026-02-01T00:45")
+                .put("location", "Studio").put("notes", "");
+        http.perform(get("/api/calendar").param("month", "2026-01-01")).andExpect(status().isUnauthorized());
+        http.perform(request(post("/api/calendar"), owner).contentType(MediaType.APPLICATION_JSON)
+                .content(input.deepCopy().put("endsAt", "2026-01-31T23:30").toString())).andExpect(status().isBadRequest());
+        var event = body(http.perform(request(post("/api/calendar"), owner).contentType(MediaType.APPLICATION_JSON)
+                .content(input.toString())).andExpect(status().isCreated()).andReturn());
+        for (String month : new String[]{"2026-01-01", "2026-02-01"}) {
+            http.perform(get("/api/calendar").session(teammate.session).param("month", month))
+                    .andExpect(jsonPath("$[0].id").value(event.path("id").asLong()))
+                    .andExpect(jsonPath("$[0].creatorName").value("Olivia Chen"));
+        }
+        String path = "/api/calendar/" + event.path("id").asLong();
+        long version = event.path("version").asLong();
+        input.put("version", version).put("endsAt", "2026-02-01T00:00");
+        http.perform(request(put(path), teammate).contentType(MediaType.APPLICATION_JSON).content(input.toString()))
+                .andExpect(status().isForbidden());
+        http.perform(request(delete(path), teammate).param("version", Long.toString(version))).andExpect(status().isForbidden());
+        http.perform(request(put(path), owner).contentType(MediaType.APPLICATION_JSON).content(input.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 1));
+        http.perform(get("/api/calendar").session(teammate.session).param("month", "2026-02-01"))
+                .andExpect(jsonPath("$", hasSize(0)));
+        http.perform(request(put(path), owner).contentType(MediaType.APPLICATION_JSON).content(input.toString()))
+                .andExpect(status().isConflict());
+        http.perform(request(delete(path), admin).param("version", Long.toString(version))).andExpect(status().isConflict());
+        http.perform(request(delete(path), admin).param("version", Long.toString(version + 1))).andExpect(status().isNoContent());
+        http.perform(get("/api/calendar").session(owner.session).param("month", "2026-01-01"))
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
     private long createTask(Auth auth, String title, LocalDate deadline, String priority, String status, long... people) throws Exception {
         var input = json.createObjectNode().put("title", title).put("description", "").put("notes", "")
                 .put("deadline", deadline == null ? null : deadline.toString()).put("priority", priority).put("status", status);

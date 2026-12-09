@@ -5,9 +5,11 @@ import { dateKey, dueLabel } from '../dashboard'
 import type { Account, Attachment, Client, DriveStatus, Role, Session, Task } from '../types'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
+import { ProjectPersonFilters, type ProjectPersonFilterProps } from './ProjectPersonFilters'
 import { Avatar } from './visuals'
 
-export function Clients({ clients, tasks, onEdit, onViewTasks, onOpenTask }: {
+export function Clients({ clients, tasks, onEdit, onViewTasks, onOpenTask, filters }: {
+  filters: ProjectPersonFilterProps
   clients: Client[]; tasks: Task[]; onEdit: (client: Client) => void
   onViewTasks: (client: Client) => void; onOpenTask: (task: Task) => void
 }) {
@@ -51,17 +53,25 @@ export function Clients({ clients, tasks, onEdit, onViewTasks, onOpenTask }: {
       {selected.notes && <div className="client-notes"><h3>Notes</h3><p>{selected.notes}</p></div>}
     </section>
   }
-  const visible = clients.filter(client => showArchived ? client.archived : !client.archived)
+  const group = clients.filter(client => client.archived === showArchived)
+  const matchingTasks = tasks.filter(task => filters.assigneeId === null || task.assignees.some(person => person.id === filters.assigneeId))
+  const visible = group.filter(client => (filters.client === null || client.id === filters.client)
+    && (filters.assigneeId === null || matchingTasks.some(task => task.clientId === client.id)))
   return <section className="panel admin-panel">
     <div className="panel-heading"><div><h2>Client directory</h2><p>Review client accounts, files, and project progress.</p></div>
-      <Button variant="outline" size="sm" onClick={() => setShowArchived(!showArchived)}><Archive size={15} /> {showArchived ? 'Active clients' : 'Archived clients'}</Button></div>
+      <Button variant="outline" size="sm" onClick={() => { setShowArchived(!showArchived); filters.onClient(null) }}><Archive size={15} /> {showArchived ? 'Active clients' : 'Archived clients'}</Button></div>
+    <div className="secondary-filters"><ProjectPersonFilters {...filters} clients={group} />
+      {(filters.client !== null || filters.assigneeId !== null) && <Button size="sm" variant="ghost" onClick={() => {
+        filters.onClient(null); filters.onPerson(null)
+      }}>Clear filters</Button>}
+    </div>
     <div className="directory">{visible.map(client => <button className="directory-row" key={client.id} onClick={() => setSelected(client.id)}>
       <span className={`directory-icon tone-${client.color}`}><BriefcaseBusiness size={20} /></span>
       <span><strong>{client.name}</strong><small>{client.contact || client.email || 'No contact added'}</small></span>
-      <span className="directory-count">{tasks.filter(task => task.clientId === client.id).length} tasks</span>
+      <span className="directory-count">{matchingTasks.filter(task => task.clientId === client.id).length} tasks</span>
       <ArrowRight size={17} />
     </button>)}</div>
-    {visible.length === 0 && <div className="empty"><BriefcaseBusiness size={23} /><h3>{showArchived ? 'No archived clients' : 'No active clients'}</h3></div>}
+    {visible.length === 0 && <div className="empty"><BriefcaseBusiness size={23} /><h3>{group.length ? 'No matching projects' : showArchived ? 'No archived clients' : 'No active clients'}</h3></div>}
   </section>
 }
 
@@ -133,6 +143,9 @@ export function TeamEditor({ person, onSaved, onClose, notify }: {
   const [email, setEmail] = useState(person?.email ?? '')
   const [role, setRole] = useState<Role>(person?.role ?? 'EMPLOYEE')
   const [active, setActive] = useState(person?.active ?? true)
+  const [permissions, setPermissions] = useState({
+    editDeadlines: person?.editDeadlines ?? false, editPriorities: person?.editPriorities ?? false, editNotes: person?.editNotes ?? false,
+  })
   const [password, setPassword] = useState('')
   const [reset, setReset] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -147,7 +160,7 @@ export function TeamEditor({ person, onSaved, onClose, notify }: {
         notify('Password reset. Existing sessions have been revoked.')
       } else {
         const value = await api<Account>(person ? `/employees/${person.id}` : '/employees', { method: person ? 'PUT' : 'POST',
-          body: JSON.stringify(person ? { name, email, role, active } : { name, email, role, password }) })
+          body: JSON.stringify(person ? { name, email, role, active, ...permissions } : { name, email, role, password, ...permissions }) })
         onSaved(value)
         notify('Account saved.')
       }
@@ -163,6 +176,11 @@ export function TeamEditor({ person, onSaved, onClose, notify }: {
         <label>Email<input required type="email" value={email} maxLength={254} onChange={e => setEmail(e.target.value)} /></label>
         <label>Role<select value={role} onChange={e => setRole(e.target.value as Role)}>
           {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        {role === 'EMPLOYEE' && <fieldset className="assignee-field"><legend>Permissions on assigned tasks</legend>
+          {([['editDeadlines', 'Change deadlines'], ['editPriorities', 'Change priority'], ['editNotes', 'Edit notes']] as const).map(([key, label]) =>
+            <label key={key} className="checkbox-field"><input type="checkbox" checked={permissions[key]}
+              onChange={e => setPermissions({ ...permissions, [key]: e.target.checked })} />{label}</label>)}
+        </fieldset>}
         {person && <label className="checkbox-field"><input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} /> Account active</label>}
       </>}
       {(!person || reset) && <label>Temporary password<input type="password" autoComplete="new-password" required minLength={12} maxLength={72} value={password} onChange={e => setPassword(e.target.value)} /></label>}

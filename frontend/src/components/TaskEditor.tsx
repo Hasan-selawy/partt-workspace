@@ -131,8 +131,8 @@ function Files({ task, manage, notify, onActivity }: { task: Task; manage: boole
   </section>
 }
 
-export function TaskEditor({ task, clients, employees, manage, onClose, onSaved, onDeleted, notify, initialClient }: {
-  task: Task | null; clients: Client[]; employees: Account[]; manage: boolean; onClose: () => void
+export function TaskEditor({ task, actor, clients, employees, manage, onClose, onSaved, onDeleted, notify, initialClient }: {
+  task: Task | null; actor: Account; clients: Client[]; employees: Account[]; manage: boolean; onClose: () => void
   onSaved: (task: Task) => void; onDeleted: (id: number) => void; notify: (text: string) => void; initialClient: number | null
 }) {
   const [input, setInput] = useState<TaskInput>(task ? {
@@ -167,9 +167,14 @@ export function TaskEditor({ task, clients, employees, manage, onClose, onSaved,
     setPending(true)
     setError('')
     try {
-      const path = task ? `/tasks/${task.id}${manage ? '' : '/status'}` : '/tasks'
+      const path = task ? `/tasks/${task.id}${manage ? '' : '/details'}` : '/tasks'
       const saved = await api<Task>(path, { method: manage ? task ? 'PUT' : 'POST' : 'PATCH',
-        body: JSON.stringify(manage ? input : { status: input.status }) })
+        body: JSON.stringify(manage ? input : {
+          status: input.status === task?.status ? undefined : input.status,
+          ...(actor.editDeadlines && input.deadline !== task?.deadline ? { changeDeadline: true, deadline: input.deadline } : {}),
+          priority: actor.editPriorities && input.priority !== task?.priority ? input.priority : undefined,
+          notes: actor.editNotes && input.notes !== task?.notes ? input.notes : undefined,
+        }) })
       onSaved(saved)
       onClose()
       notify(task ? 'Task updated.' : 'Task created.')
@@ -203,18 +208,20 @@ export function TaskEditor({ task, clients, employees, manage, onClose, onSaved,
           <label>Deadline<input type="date" value={input.deadline ?? ''} onChange={e => field('deadline', e.target.value || null)} /></label>
         </div>
       </> : <div className="readonly-fields">
-        <p><strong>Deadline</strong> {dueLabel(task?.deadline ?? null)}</p>
-        <p><strong>Priority</strong> {priorityLabels[input.priority]}</p>
+        {actor.editDeadlines ? <label>Deadline<input type="date" value={input.deadline ?? ''} onChange={e => field('deadline', e.target.value || null)} /></label>
+          : <p><strong>Deadline</strong> {dueLabel(task?.deadline ?? null)}</p>}
+        {!actor.editPriorities && <p><strong>Priority</strong> {priorityLabels[input.priority]}</p>}
         {input.description && <p><strong>Description</strong> {input.description}</p>}
-        {input.notes && <p><strong>Notes</strong> {input.notes}</p>}
+        {!actor.editNotes && input.notes && <p><strong>Notes</strong> {input.notes}</p>}
         {task && <div className="avatar-stack">{task.assignees.map(person => <Avatar key={person.id} person={person} />)}</div>}
       </div>}
       <div className="form-grid">
-        {manage && <label>Priority<select value={input.priority} onChange={e => field('priority', e.target.value as TaskInput['priority'])}>
+        {(manage || actor.editPriorities) && <label>Priority<select value={input.priority} onChange={e => field('priority', e.target.value as TaskInput['priority'])}>
           {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
         <label>Status<select value={input.status} onChange={e => field('status', e.target.value as Status)}>
           {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       </div>
+      {!manage && actor.editNotes && <label>Notes<textarea value={input.notes} maxLength={4000} onChange={e => field('notes', e.target.value)} rows={2} /></label>}
       {manage && <>
         <label>Description<textarea value={input.description} maxLength={8000} onChange={e => field('description', e.target.value)} rows={2} /></label>
         <label>Notes<textarea value={input.notes} maxLength={4000} onChange={e => field('notes', e.target.value)} rows={2} /></label>

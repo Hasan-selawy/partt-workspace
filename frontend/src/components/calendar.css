@@ -1,0 +1,23 @@
+.calendar-layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr); align-items: start; gap: 15px; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); border-top: 1px solid var(--line); overflow: hidden; border-radius: 0 0 11px 11px; }
+.weekday { background: var(--subtle); color: var(--muted); text-align: center; font-size: 12px; padding: 8px 0; }
+.cal-day, .cal-outside { min-width: 0; min-height: clamp(70px,6.8vw,105px); padding: 6px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); }
+.cal-day { display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; font-size: 13px; }
+.cal-day:hover { background: var(--subtle); }
+.cal-day[aria-pressed=true] { background: var(--purple-soft); box-shadow: inset 0 0 0 2px var(--purple); }
+.cal-today > span { background: var(--text); color: var(--surface); border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; }
+.cal-outside { background: var(--subtle); }
+.cal-tag { font-size: 11px; border-radius: 4px; padding: 2px 5px; background: #e6eef8; color: #354d73; }
+.cal-day small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag-EVENT { background: #e1f1e5; color: #315e43; }
+.tag-REMINDER { background: #f9ecd7; color: #764e20; }
+.tag-OTHER { background: #ebe6f1; color: #5b456e; }
+.agenda-entry { padding: 15px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.agenda-entry h3 { font-weight: 700; margin: 7px 0; }
+.agenda-entry p, .agenda-meta { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.agenda-entry svg { flex-shrink: 0; }
+.agenda-notes { white-space: pre-wrap; margin-top: 7px; font-size: 13px; }
+.agenda-meta { justify-content: space-between; margin-top: 10px; }
+.cal-notice { padding: 6px 15px; color: var(--purple-strong); font-size: 13px; }
+@media (max-width: 1000px) { .calendar-layout { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .cal-day, .cal-outside { min-height: 50px; padding: 3px; }.cal-tag { font-size: 10px; } }

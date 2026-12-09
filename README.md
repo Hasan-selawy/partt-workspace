@@ -28,6 +28,10 @@ Compose retains the PostgreSQL and mock attachment volumes across restarts. Use 
 | View tasks | All | All | Assigned tasks, including completed work |
 | Change task status | All | All | Assigned tasks |
 | Create, edit, assign, and delete tasks | Yes | Yes | |
+| Change deadlines, priority, and notes | All tasks | All tasks | Assigned tasks, separately granted by an admin |
+| Grant or revoke employee task permissions | Yes | | |
+| View and create team calendar entries | Yes | Yes | Yes |
+| Edit or delete team calendar entries | All events | Own events | Own events |
 | Manage or archive clients and import CSV | Yes | Yes | |
 | View employee workloads | Yes | Yes | |
 | Create accounts, set roles, reset passwords, and deactivate accounts | Yes | | |
@@ -37,6 +41,12 @@ Compose retains the PostgreSQL and mock attachment volumes across restarts. Use 
 | Change own password | Yes | Yes | Yes |
 
 Each assigned employee sees the same task and status. Deactivation revokes sign-in and existing sessions while preserving assignments and history. Archiving excludes a client from new assignments and keeps its tasks and files available. The business date is calculated in `Asia/Amman`. Upcoming includes today through seven calendar days ahead. Urgent, overdue, and unassigned counters cover open tasks.
+
+## Find work, schedule an event, or grant access
+
+- In **All tasks**, **Kanban board**, or **Clients**, select a **Person**, a **Project**, or both. Projects use the client names from the imported spreadsheet. Shared tasks appear once for each matching search. In the client directory, **View client tasks** carries the person filter into the task table.
+- Open **Calendar**, select a date, and choose **New event**. Set the type, start and end, and optional location and notes. Everyone signed in can see the entry. The organizer and administrators can edit or delete it. Times use Amman time, including when someone opens the workspace abroad.
+- As an administrator, open **Team**, choose **Edit** beside an employee, and select permissions under **Permissions on assigned tasks**. Deadline, priority, and notes editing are independent. Save the account to apply changes immediately to future edits, including in existing sessions. Employees can reopen a task to see the updated controls. Task activity records who made each change.
 
 ## Develop without application containers
 

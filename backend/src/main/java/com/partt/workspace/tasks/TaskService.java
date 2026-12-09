@@ -114,6 +114,41 @@ public class TaskService {
         return updated;
     }
 
+    public record Changes(Status status, boolean changeDeadline, LocalDate deadline, Priority priority,
+                          @Size(max = 4000) String notes) {}
+
+    @Transactional
+    public Task changeAssignedTask(long id, Changes changes, Account account) {
+        requireVisible(id, account, true);
+        // Serialize delegated writes with revocation and deactivation of the acting account.
+        var actor = db.sql("SELECT id, name, email, role, color, active, edit_deadlines, edit_priorities, edit_notes FROM accounts WHERE id = :id AND active FOR SHARE")
+                .param("id", account.id()).query(Account.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
+        requireVisible(id, actor, false);
+        boolean deadline = changes.changeDeadline() || changes.deadline() != null;
+        if (!actor.managesTasks() && ((deadline && !actor.editDeadlines())
+                || (changes.priority() != null && !actor.editPriorities()) || (changes.notes() != null && !actor.editNotes()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account does not have permission to change that task field.");
+        }
+        Task before = get(id, actor);
+        if (deadline && !java.util.Objects.equals(before.deadline(), changes.deadline())) {
+            db.sql("UPDATE tasks SET deadline = :value, updated_at = now() WHERE id = :id")
+                    .param("value", changes.deadline()).param("id", id).update();
+            activity(id, actor, "DEADLINE_CHANGED", before.deadline() + " → " + changes.deadline());
+        }
+        if (changes.priority() != null && changes.priority() != before.priority()) {
+            db.sql("UPDATE tasks SET priority = :value, updated_at = now() WHERE id = :id")
+                    .param("value", changes.priority().name()).param("id", id).update();
+            activity(id, actor, "PRIORITY_CHANGED", changes.priority().name());
+        }
+        if (changes.notes() != null && !changes.notes().equals(before.notes())) {
+            db.sql("UPDATE tasks SET notes = :value, updated_at = now() WHERE id = :id")
+                    .param("value", changes.notes()).param("id", id).update();
+            activity(id, actor, "NOTES_CHANGED", "");
+        }
+        return changes.status() == null ? get(id, actor) : updateStatus(id, changes.status(), actor);
+    }
+
     @Transactional
     public Task updateStatus(long id, Status status, Account account) {
         requireVisible(id, account, true);

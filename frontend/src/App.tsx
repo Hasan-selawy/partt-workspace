@@ -11,6 +11,7 @@ import type { Account, Client, Dashboard, Metric, Priority, Progress, Session, S
 import { Button } from './components/ui/button'
 import { Avatar, Brand, HeroArt } from './components/visuals'
 import { TaskList } from './components/TaskList'
+import { TeamCalendar } from './components/TeamCalendar'
 import { WallDisplay } from './components/WallDisplay'
 import { TaskEditor } from './components/TaskEditor'
 import { ClientEditor, Clients, CsvImport, DriveSettings, Profile, roleLabels, Team, TeamEditor } from './components/Management'
@@ -21,6 +22,7 @@ const navigation = [
   { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
   { id: 'tasks', label: 'All tasks', icon: ListTodo },
   { id: 'board', label: 'Kanban board', icon: Columns3 },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'clients', label: 'Clients', icon: BriefcaseBusiness },
   { id: 'team', label: 'Team', icon: Users },
   { id: 'settings', label: 'Settings', icon: Settings },
@@ -29,7 +31,7 @@ const navigation = [
 ] as const
 type Page = typeof navigation[number]['id'] | 'wall'
 const titles: Record<Page, string> = {
-  wall: 'Wall display', dashboard: 'Dashboard', tasks: 'All tasks', board: 'Kanban board', clients: 'Clients',
+  calendar: 'Team calendar', wall: 'Wall display', dashboard: 'Dashboard', tasks: 'All tasks', board: 'Kanban board', clients: 'Clients',
   team: 'Team management', settings: 'Settings', drive: 'Google Drive integration', profile: 'My profile',
 }
 
@@ -244,6 +246,23 @@ function Workspace({ user, onSession, theme, onTheme }: {
   const clientOptions = employee
     ? [...new Map(tasks.filter(task => task.clientId !== null).map(task => [task.clientId!, { id: task.clientId!, name: task.clientName! }])).values()]
     : clients
+  const people = [...new Map([...team.filter(person => person.role === 'EMPLOYEE'), ...tasks.flatMap(task => task.assignees)].map(person => [person.id, person])).values()]
+    .sort((a, b) => a.name.localeCompare(b.name))
+  const projectPersonFilters = {
+    clients: clientOptions, people, client: clientFilter, assigneeId: assigneeFilter?.id ?? null,
+    onClient: (id: number | null) => { setClientFilter(id); setPageNumber(1) },
+    onPerson: (id: number | null) => { setAssigneeFilter(people.find(person => person.id === id) ?? null); setPageNumber(1) },
+  }
+  async function openTask(task: Task) {
+    if (employee) {
+      try {
+        const session = await getSession()
+        onSession(session)
+        if (session.user?.id !== user.id) return
+      } catch (error) { setActionError(message(error)); return }
+    }
+    setEditor(task)
+  }
   const refresh = () => setReload(value => value + 1)
   const navItem = ({ id, label, icon: Icon }: typeof navigation[number]) =>
     <button key={id} className={`nav-link ${page === id ? 'selected' : ''}`} title={employee && id === 'tasks' ? 'My tasks' : label}
@@ -258,9 +277,9 @@ function Workspace({ user, onSession, theme, onTheme }: {
       <div className="sidebar-brand"><Brand /><button aria-label="Close navigation" className="sidebar-mobile-close" onClick={() => setMobileMenu(false)}><X size={20} /></button></div>
       <nav aria-label="Workspace navigation">
         <p className="nav-label">WORKSPACE</p>
-        {navigation.slice(0, employee ? 3 : 5).map(navItem)}
+        {navigation.slice(0, 6).filter(item => !employee || (item.id !== 'clients' && item.id !== 'team')).map(navItem)}
         <p className="nav-label nav-divider">PREFERENCES</p>
-        {navigation.slice(5).filter(item => admin || item.id !== 'drive').map(navItem)}
+        {navigation.slice(6).filter(item => admin || item.id !== 'drive').map(navItem)}
       </nav>
       <div className="sidebar-bottom">
         <button className="sidebar-collapse" onClick={() => {
@@ -313,17 +332,17 @@ function Workspace({ user, onSession, theme, onTheme }: {
             status={status} onStatus={value => { setStatus(value); setPageNumber(1) }}
             priority={priority} onPriority={value => { setPriority(value); setPageNumber(1) }}
             sort={sort} onSort={value => { setSort(value); setPageNumber(1) }}
-            client={clientFilter} onClient={value => { setClientFilter(value); setPageNumber(1) }} clients={clientOptions}
-            assigneeName={assigneeFilter?.name} reset={reset} page={pageNumber} onPage={setPageNumber}
+            {...projectPersonFilters} reset={reset} page={pageNumber} onPage={setPageNumber}
             today={today} employee={employee} board={page === 'board'} count={tasks.length}
             title={page === 'dashboard' ? employee ? 'My task overview' : 'Task overview' : page === 'board' ? 'Tasks by status' : title}
-            onOpen={setEditor} onAdd={employee ? undefined : () => setEditor(null)} onChangeStatus={changeStatus} />}
+            onOpen={openTask} onAdd={employee ? undefined : () => setEditor(null)} onChangeStatus={changeStatus} />}
           {page === 'dashboard' && dashboard && !employee && <div className="overview-progress">
             <ProgressPanel title="Employee workload" items={dashboard.workload} workload onSelect={person => { go('tasks'); setAssigneeFilter(person) }} />
             <ProgressPanel title="Progress by client" items={dashboard.clients} onSelect={client => { go('tasks'); setClientFilter(client.id) }} />
           </div>}
-          {page === 'clients' && <Clients clients={clients} tasks={tasks} onEdit={setClientEditor} onOpenTask={setEditor}
-            onViewTasks={client => { go('tasks'); setClientFilter(client.id) }} />}
+          {page === 'calendar' && <TeamCalendar user={user} />}
+          {page === 'clients' && <Clients clients={clients} tasks={tasks} filters={projectPersonFilters} onEdit={setClientEditor} onOpenTask={setEditor}
+            onViewTasks={client => { go('tasks', false); setClientFilter(client.id); setPageNumber(1) }} />}
           {page === 'team' && <Team team={team} tasks={tasks} admin={admin} onEdit={setAccountEditor} onNew={() => setAccountEditor(null)}
             onTasks={person => { go('tasks'); setAssigneeFilter(person) }} />}
           {page === 'profile' && <Profile user={user} onChange={session => onSession(session, 'Password changed. Sign in with your new password.')} />}
@@ -336,7 +355,7 @@ function Workspace({ user, onSession, theme, onTheme }: {
         </>}
       </main>
     </div>
-    {editor !== undefined && <TaskEditor key={editor?.id ?? 'new'} task={editor} manage={!employee} employees={team} clients={clients}
+    {editor !== undefined && <TaskEditor key={editor?.id ?? 'new'} task={editor} actor={user} manage={!employee} employees={team} clients={clients}
       initialClient={clientFilter} onClose={() => setEditor(undefined)} onSaved={refresh} onDeleted={refresh} notify={setToast} />}
     {clientEditor !== undefined && <ClientEditor client={clientEditor} onClose={() => setClientEditor(undefined)} onSaved={refresh} notify={setToast} />}
     {accountEditor !== undefined && <TeamEditor person={accountEditor} onClose={() => setAccountEditor(undefined)} onSaved={refresh} notify={setToast} />}

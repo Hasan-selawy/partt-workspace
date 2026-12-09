@@ -1,6 +1,6 @@
 # Architecture
 
-PARTT is a single Spring Boot application with packages grouped around accounts, clients, tasks, and file storage. React renders the views and talks to Spring through a same-origin Nginx proxy. During development, Vite proxies requests to Spring.
+PARTT is a single Spring Boot application with packages grouped around accounts, clients, tasks, calendar, and file storage. React renders the views and talks to Spring through a same-origin Nginx proxy. During development, Vite proxies requests to Spring.
 
 ```mermaid
 flowchart LR
@@ -17,6 +17,7 @@ flowchart LR
 | Module | Responsibilities |
 | --- | --- |
 | Accounts | Email authentication, bcrypt hashes, role tiers, administrative account actions, and session revocation |
+| Calendar | Shared meetings and events, Amman wall-clock times, and versioned organizer or administrator edits |
 | Clients | Contacts, archival, and authorized client attachments |
 | Tasks | Work items, assignments, completion timestamps, dashboard SQL, CSV import, and activity history |
 | Files | Provider abstraction, OAuth, upload recovery, streaming downloads, folder mapping, and durable deletion retries |
@@ -33,3 +34,5 @@ The browser sends file chunks to Spring through the authenticated same-origin se
 Spring Security uses session cookies, role checks, and CSRF tokens. The user’s account status and session version are checked on protected requests. Sessions and login rate limits are managed by one application instance. The frontend uses client-side task filters and table pagination on the authorized task list. Dashboard totals and progress are computed by PostgreSQL. A larger deployment can move task list pagination and filtering into SQL without changing the role model.
 
 The Drive provider creates private folders under one configured parent and uses inherited Drive permissions. PARTT access checks apply to requests through the app. Google Drive users with independent access to the parent can also access those files through Drive. Configure that parent with the organization’s intended membership.
+
+Delegated task writes lock the task and read the active account under a shared row lock. Assignment and permission checks run within the same transaction as field and activity updates. Calendar mutations lock the event and compare its version so an old browser tab cannot silently overwrite another edit.

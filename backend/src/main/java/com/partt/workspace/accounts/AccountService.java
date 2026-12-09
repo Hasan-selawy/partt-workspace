@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AccountService implements UserDetailsService {
-    private static final String FIELDS = "id, name, email, role, color, active";
+    private static final String FIELDS = "id, name, email, role, color, active, edit_deadlines, edit_priorities, edit_notes";
     private final JdbcClient db;
     private final PasswordEncoder passwords;
 
@@ -28,14 +28,14 @@ public class AccountService implements UserDetailsService {
     }
 
     public enum Role { ADMIN, MANAGER, EMPLOYEE }
-    public record Account(long id, String name, String email, Role role, int color, boolean active) {
+    public record Account(long id, String name, String email, Role role, int color, boolean active, boolean editDeadlines, boolean editPriorities, boolean editNotes) {
         public boolean managesTasks() { return role != Role.EMPLOYEE; }
     }
     public record NewEmployee(@NotBlank @Size(max = 100) String name,
                               @NotBlank @Email @Size(max = 254) String email,
-                              @NotBlank @Size(min = 12, max = 72) String password, @NotNull Role role) {}
+                              @NotBlank @Size(min = 12, max = 72) String password, @NotNull Role role, boolean editDeadlines, boolean editPriorities, boolean editNotes) {}
     public record EditEmployee(@NotBlank @Size(max = 100) String name,
-                               @NotBlank @Email @Size(max = 254) String email, @NotNull Role role, @NotNull Boolean active) {}
+                               @NotBlank @Email @Size(max = 254) String email, @NotNull Role role, @NotNull Boolean active, Boolean editDeadlines, Boolean editPriorities, Boolean editNotes) {}
     private record Credentials(String email, String passwordHash, Role role, boolean active, int sessionVersion) {}
 
     public static final class SessionUser extends User {
@@ -69,17 +69,25 @@ public class AccountService implements UserDetailsService {
     }
 
     public Account createEmployee(NewEmployee employee) {
-        return create(employee.name(), employee.email(), employee.password(), employee.role(),
+        return insert(employee.name(), employee.email(), employee.password(), employee.role(), employee.editDeadlines(),
+                employee.editPriorities(), employee.editNotes(),
                 Math.floorMod(employee.email().hashCode(), 6));
     }
 
     public Account create(String name, String email, String password, Role role, int color) {
+        return insert(name, email, password, role, false, false, false, color);
+    }
+
+    private Account insert(String name, String email, String password, Role role, boolean deadlines,
+                           boolean priorities, boolean notes, int color) {
         return db.sql("""
-                INSERT INTO accounts (name, email, password_hash, role, color)
-                VALUES (:name, :email, :password, :role, :color)
+                INSERT INTO accounts (name, email, password_hash, role, color, edit_deadlines, edit_priorities, edit_notes)
+                VALUES (:name, :email, :password, :role, :color, :deadlines, :priorities, :notes)
                 RETURNING
                 """ + FIELDS).param("name", name.strip()).param("email", normalize(email))
                 .param("password", encode(password)).param("role", role.name()).param("color", color)
+                .param("deadlines", role == Role.EMPLOYEE && deadlines).param("priorities", role == Role.EMPLOYEE && priorities)
+                .param("notes", role == Role.EMPLOYEE && notes)
                 .query(Account.class).single();
     }
 
@@ -95,10 +103,14 @@ public class AccountService implements UserDetailsService {
         }
         return db.sql("""
                 UPDATE accounts SET name = :name, email = :email, role = :role, active = :active,
+                    edit_deadlines = (:role = 'EMPLOYEE' AND coalesce(:deadlines, edit_deadlines)),
+                    edit_priorities = (:role = 'EMPLOYEE' AND coalesce(:priorities, edit_priorities)),
+                    edit_notes = (:role = 'EMPLOYEE' AND coalesce(:notes, edit_notes)),
                     session_version = session_version + CASE WHEN email <> :email OR role <> :role OR active <> :active THEN 1 ELSE 0 END
                 WHERE id = :id RETURNING
                 """ + FIELDS).param("id", id).param("name", input.name().strip()).param("email", normalize(input.email()))
                 .param("role", input.role().name()).param("active", input.active())
+                .param("deadlines", input.editDeadlines()).param("priorities", input.editPriorities()).param("notes", input.editNotes())
                 .query(Account.class).optional().orElseThrow(AccountService::notFound);
     }
 

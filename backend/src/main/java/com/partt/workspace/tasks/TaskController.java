@@ -54,6 +54,11 @@ public class TaskController {
         return tasks.update(id, input, accounts.account(actor.getName()));
     }
 
+    @PatchMapping("/{id}/details")
+    Task changeAssignedTask(@PathVariable long id, @Valid @RequestBody TaskService.Changes input, Principal actor) {
+        return tasks.changeAssignedTask(id, input, accounts.account(actor.getName()));
+    }
+
     @PatchMapping("/{id}/status")
     Task updateStatus(@PathVariable long id, @Valid @RequestBody StatusChange input, Principal actor) {
         return tasks.updateStatus(id, input.status(), accounts.account(actor.getName()));

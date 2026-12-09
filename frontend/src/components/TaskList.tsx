@@ -1,6 +1,7 @@
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Ellipsis, Flag, ListFilter, Plus } from 'lucide-react'
 import { dueLabel, metricLabels, priorityLabels, relativeDeadline, statusLabels, type TaskFilter, type Sort } from '../dashboard'
 import type { Priority, Status, Task } from '../types'
+import { ProjectPersonFilters, type ProjectPersonFilterProps } from './ProjectPersonFilters'
 import { Avatar } from './visuals'
 import { Button } from './ui/button'
 
@@ -21,16 +22,15 @@ export function Assignees({ task }: { task: Task }) {
 }
 
 export function TaskList({ tasks, filter, onFilter, status, onStatus, priority, onPriority, onOpen, onAdd, onChangeStatus,
-  title, count, today, employee, board, sort, onSort, page, onPage, client, onClient, clients, reset, assigneeName }: {
+  title, count, today, employee, board, sort, onSort, page, onPage, client, onClient, clients, reset, people, assigneeId, onPerson }: {
   tasks: Task[]; filter: TaskFilter; onFilter: (filter: TaskFilter) => void
   status: Status | ''; onStatus: (status: Status | '') => void
   priority: Priority | ''; onPriority: (priority: Priority | '') => void
   onOpen: (task: Task) => void; onAdd?: () => void; onChangeStatus: (task: Task, status: Status) => void
   title: string; count: number; today: string; employee: boolean; board: boolean
   sort: Sort; onSort: (sort: Sort) => void; page: number; onPage: (page: number) => void
-  client: number | null; onClient: (id: number | null) => void; clients: { id: number; name: string }[]
-  reset: () => void; assigneeName?: string
-}) {
+  reset: () => void
+} & ProjectPersonFilterProps) {
   const tabs: TaskFilter[] = employee ? ['all', 'overdue', 'today', 'upcoming', 'noDeadline', 'completed']
     : ['all', 'urgent', 'overdue', 'upcoming']
   if (!tabs.includes(filter)) tabs.push(filter)
@@ -57,15 +57,14 @@ export function TaskList({ tasks, filter, onFilter, status, onStatus, priority, 
       </label>
     </div>
     <div className="secondary-filters">
-      <label>Client <select value={client ?? ''} onChange={e => onClient(e.target.value ? Number(e.target.value) : null)}>
-        <option value="">All clients</option>{clients.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <ProjectPersonFilters clients={clients} people={people} client={client} assigneeId={assigneeId} onClient={onClient} onPerson={onPerson} />
       <label>Priority <select value={priority} onChange={e => onPriority(e.target.value as Priority | '')}>
         <option value="">All priorities</option>{Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>Sort <select value={sort} onChange={e => onSort(e.target.value as Sort)}>
         <option value="deadline">Deadline ↑</option><option value="deadline-desc">Deadline ↓</option>
         <option value="priority">Priority</option><option value="status">Status</option><option value="client">Client</option><option value="updated">Recently updated</option>
       </select></label>
-      {assigneeName && <Button variant="outline" size="sm" onClick={reset}>{assigneeName} ×</Button>}
+      {tasks.length > 0 && (assigneeId !== null || client !== null) && <Button variant="ghost" size="sm" onClick={reset}>Clear filters</Button>}
     </div>
     {tasks.length ? <>
       {board ? <div className="kanban">{Object.entries(statusLabels).map(([key, label]) => {
