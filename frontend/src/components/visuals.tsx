@@ -3,8 +3,9 @@ import type { Person } from '../types'
 
 export function Brand() {
   return <div className="brand">
-    <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
-    <span>Partt<span className="brand-subtitle"> Workspace</span></span>
+    <img className="official-wordmark" src="/brand/logo.svg" alt="PARTT" />
+    <img className="compact-mark" src="/brand/mark.svg" alt="PARTT" />
+    <span className="brand-subtitle">Workspace</span>
   </div>
 }
 

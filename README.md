@@ -122,3 +122,9 @@ docker compose exec -T db sh -c 'pg_restore --no-owner -U "$POSTGRES_USER" -d pa
 For an actual cutover, stop application writes, deploy against the restored database, then verify account access, task counts, and downloads. Drive content follows your organization’s Drive recovery and retention policy. For a demo workspace, archive the mock files volume alongside the database if the demo uploads matter.
 
 [Architecture](docs/architecture.md) · [Google Drive setup](docs/google-drive.md) · [Implementation checklist](docs/implementation-checklist.md)
+
+## Wall display
+
+Choose **Dashboard → Wall display** or bookmark `/#wall` after signing in. Use the fullscreen control on a connected TV. The display uses the current account’s authorized tasks, refreshes once a minute, and shows the Amman time and last successful update. Select a metric to change the deadline queue. Use the arrows for additional tasks. Use the sun or moon control to switch between light and dark themes.
+
+The logo, brand mark, and typography are sourced from the PARTT agency website. Font licenses are included in `frontend/public/brand`.

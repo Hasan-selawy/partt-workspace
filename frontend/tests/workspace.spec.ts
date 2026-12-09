@@ -81,3 +81,38 @@ test('mobile employee can navigate and switch theme', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(393)
 })
+
+test('wall display fits TV sizes, refreshes data, and preserves navigation', async ({ page }) => {
+  await signIn(page, 'Manager')
+  await page.getByRole('button', { name: 'Wall display' }).click()
+  await expect(page.getByRole('heading', { name: 'Team overview' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Deadline queue' })).toBeVisible()
+  for (const [width, height] of [[1280, 720], [1920, 1080], [3840, 2160]]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => document.fonts.ready)
+    const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])
+    expect(dimensions[0]).toBeLessThanOrEqual(width)
+    expect(dimensions[1]).toBeLessThanOrEqual(height)
+  }
+  await page.getByRole('button', { name: /^Urgent/ }).click()
+  await expect(page.getByRole('heading', { name: 'Urgent tasks' })).toBeVisible()
+  const refresh = page.waitForResponse(response => response.url().endsWith('/api/dashboard') && response.ok())
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await refresh
+  await page.getByRole('button', { name: 'Workspace', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
+})
+
+test('wall display refreshes after a minute and labels stale data during an outage', async ({ page }) => {
+  await signIn(page, 'Employee')
+  await page.clock.install()
+  await page.getByRole('button', { name: 'Wall display' }).click()
+  await expect(page.getByRole('heading', { name: 'Deadline queue' })).toBeVisible()
+  await page.route('**/api/dashboard', route => route.abort())
+  await page.clock.fastForward(60_000)
+  await expect(page.getByRole('alert')).toContainText('Refresh delayed')
+  await expect(page.getByRole('heading', { name: 'My progress' })).toBeVisible()
+  await page.unroute('**/api/dashboard')
+  await page.clock.fastForward(60_000)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})

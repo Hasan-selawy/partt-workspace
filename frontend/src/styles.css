@@ -421,3 +421,31 @@ input[type=checkbox] { appearance: auto; accent-color: #7456e8; }
   .welcome .hero-art { opacity: .26; right: -100px; }
   .date-chip svg { display: none; }
 }
+
+@font-face { font-family: "PARTT Display"; src: url("/brand/bebas-neue.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "PARTT Poppins"; src: url("/brand/poppins-medium.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+:root { --bg: #f6f6f1; --surface: #fffffc; --nav: #100936; --subtle: #f2f2ed; --line: #dedfd9; --text: #211c35; --purple: #514479; --purple-strong: #302259; --purple-soft: #ece9f1; }
+.brand .official-wordmark { display: block; width: 80px; height: 37px; object-fit: contain; }
+.brand .compact-mark { display: none; width: 34px; }
+.brand .brand-subtitle { font-family: "PARTT Poppins", sans-serif; }
+.mobile-brand .official-wordmark, .initial-loading .official-wordmark { background: #0b0344; border-radius: 6px; }
+@media (min-width: 821px) {
+  .shell-collapsed .sidebar-brand .official-wordmark, .shell-collapsed .sidebar-brand .brand-subtitle { display: none; }
+  .shell-collapsed .sidebar-brand .compact-mark { display: block; }
+}
+.nav-link.selected { background: #3e355f; box-shadow: inset 3px 0 #f44c4d; }
+.button-primary { background: #251b50; border-color: #251b50; }
+.button-primary:hover:not(:disabled) { background: #3d305f; border-color: #3d305f; }
+.welcome, [data-theme=dark] .welcome { background: #18113a; border-color: #322b49; color: #fffff9; }
+.welcome h2 { font-family: "PARTT Display", Impact, sans-serif; font-size: clamp(30px,3.5vw,54px); letter-spacing: 0; font-weight: 400; line-height: 1; }
+.welcome-kicker, .welcome p { color: #d8d3e1; }
+.welcome .button { color: #fffff9; }
+.brand-banner-art { position: absolute; right: 4%; top: -26%; width: 26%; height: 162%; display: grid; place-items: center; transform: rotate(-10deg); }
+.brand-banner-art::before, .brand-banner-art::after { content: ''; position: absolute; border: 1px solid #aca2cb38; width: 100%; aspect-ratio: 1; border-radius: 50%; }
+.brand-banner-art::after { width: 135%; }
+.brand-banner-art img { width: min(80%, 210px); height: 100%; object-fit: contain; }
+.heading-actions { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 620px) {
+  .heading-actions .date-chip { display: none; }
+  .brand-banner-art { right: 0; opacity: .7; }
+}

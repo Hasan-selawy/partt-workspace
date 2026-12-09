@@ -2,7 +2,7 @@ import {
   ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, CalendarCheck2, CalendarDays, ChevronRight,
   CircleAlert, ClipboardList, Cloud, Columns3, Flag, LayoutDashboard, ListTodo, LogOut, Menu, Moon,
   PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sparkles, Sun, UserRound, Users, X,
-  FileUp, CheckCircle2,
+  FileUp, CheckCircle2, Monitor,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, getSession, login, logout, message } from './api'
@@ -11,6 +11,7 @@ import type { Account, Client, Dashboard, Metric, Priority, Progress, Session, S
 import { Button } from './components/ui/button'
 import { Avatar, Brand, HeroArt } from './components/visuals'
 import { TaskList } from './components/TaskList'
+import { WallDisplay } from './components/WallDisplay'
 import { TaskEditor } from './components/TaskEditor'
 import { ClientEditor, Clients, CsvImport, DriveSettings, Profile, roleLabels, Team, TeamEditor } from './components/Management'
 
@@ -26,14 +27,15 @@ const navigation = [
   { id: 'drive', label: 'Google Drive', icon: Cloud },
   { id: 'profile', label: 'My profile', icon: UserRound },
 ] as const
-type Page = typeof navigation[number]['id']
+type Page = typeof navigation[number]['id'] | 'wall'
 const titles: Record<Page, string> = {
-  dashboard: 'Dashboard', tasks: 'All tasks', board: 'Kanban board', clients: 'Clients',
+  wall: 'Wall display', dashboard: 'Dashboard', tasks: 'All tasks', board: 'Kanban board', clients: 'Clients',
   team: 'Team management', settings: 'Settings', drive: 'Google Drive integration', profile: 'My profile',
 }
 
 function currentPage(): Page {
   const route = window.location.hash.slice(1)
+  if (route === 'wall') return 'wall'
   return navigation.find(item => item.id === route)?.id ?? 'dashboard'
 }
 
@@ -102,7 +104,7 @@ function Overview({ user, dashboard, employee, onMetric, onTasks }: {
         <p>{employee ? 'Here’s what’s on your list and what’s coming up next.' : 'Here’s what’s happening across your workspace today.'}</p>
         <Button variant="ghost" size="sm" onClick={onTasks}>{employee ? 'View my tasks' : 'View all tasks'} <ArrowRight size={15} /></Button>
       </div>
-      <HeroArt />
+      <div className="brand-banner-art" aria-hidden="true"><img src="/brand/mark.svg" alt="" /></div>
     </section>
     <div className="metric-grid">{cards.map(({ key, icon: Icon, tone, hint }) =>
       <button className="metric" key={key} onClick={() => onMetric(key)}>
@@ -134,6 +136,7 @@ function Workspace({ user, onSession, theme, onTheme }: {
   const [requested, setRequested] = useState(currentPage)
   const permitted = !(employee && ['clients', 'team'].includes(requested)) && (admin || requested !== 'drive')
   const page = permitted ? requested : 'dashboard'
+  const wallOpen = page === 'wall'
   const [tasks, setTasks] = useState<Task[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [team, setTeam] = useState<Account[]>([])
@@ -181,6 +184,7 @@ function Workspace({ user, onSession, theme, onTheme }: {
   }, [toast])
 
   useEffect(() => {
+    if (wallOpen) return
     let active = true
     const load = async () => {
       try {
@@ -200,7 +204,7 @@ function Workspace({ user, onSession, theme, onTheme }: {
     }
     void load()
     return () => { active = false }
-  }, [employee, reload, onSession])
+  }, [employee, reload, onSession, wallOpen])
 
   function reset() {
     setFilter('all'); setStatus(''); setPriority(''); setClientFilter(null); setAssigneeFilter(null); setQuery(''); setPageNumber(1)
@@ -247,6 +251,7 @@ function Workspace({ user, onSession, theme, onTheme }: {
       <Icon size={19} /><span>{employee && id === 'tasks' ? 'My tasks' : label}</span>
     </button>
 
+  if (wallOpen) return <WallDisplay employee={employee} dark={theme === 'dark'} onTheme={onTheme} onExit={() => go('dashboard')} />
   return <div className={`app-shell ${collapsed ? 'shell-collapsed' : ''}`}>
     {mobileMenu && <button className="mobile-overlay" onClick={() => setMobileMenu(false)} aria-label="Close navigation" />}
     <aside className={`sidebar ${mobileMenu ? 'mobile-open' : ''}`}>
@@ -292,6 +297,7 @@ function Workspace({ user, onSession, theme, onTheme }: {
           <div><h1>{title}</h1><p>{page === 'dashboard' ? employee ? 'Your assignments and progress at a glance.' : 'A live view of tasks, deadlines, and team progress.'
             : page === 'tasks' || page === 'board' ? 'Track and organize work across every assignment.' : null}</p></div>
           <div className="heading-actions">
+            {page === 'dashboard' && <Button variant="outline" onClick={() => go('wall')}><Monitor size={16} /> Wall display</Button>}
             {page === 'dashboard' && <span className="date-chip"><CalendarDays size={16} />{dueLabel(today, 'long')}</span>}
             {page === 'tasks' && !employee && <Button variant="outline" onClick={() => setImporting(true)}><FileUp size={16} /> Import CSV</Button>}
             {page === 'clients' && <Button onClick={() => setClientEditor(null)}><Plus size={17} /> New client</Button>}

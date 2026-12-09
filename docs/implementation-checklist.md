@@ -12,3 +12,4 @@
 - [x] Docker Compose, service health checks, environment example, CI, and setup/backup documentation
 - [ ] Production Google Cloud OAuth credentials and company Drive authorization
 - [ ] Live Drive verification using the organization's target parent folder and membership
+- [x] PARTT-branded wall display with Amman clock, one-minute updates, offline feedback, and TV viewport checks
