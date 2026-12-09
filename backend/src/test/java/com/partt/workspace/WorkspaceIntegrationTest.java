@@ -1,0 +1,251 @@
+package com.partt.workspace;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties = "partt.demo=true")
+@AutoConfigureMockMvc
+class WorkspaceIntegrationTest {
+    private static final String SCHEMA = "test_" + UUID.randomUUID().toString().replace("-", "");
+    private static final Path STORAGE = tempDirectory();
+    private static final String PASSWORD = "partt-demo-workspace";
+    @Autowired MockMvc http;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcClient db;
+
+    @TestConfiguration
+    static class Time {
+        @Bean
+        @Primary
+        Clock testClock() {
+            return Clock.fixed(Instant.parse("2026-01-15T21:15:00Z"), ZoneOffset.UTC);
+        }
+    }
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry properties) {
+        String url = System.getenv().getOrDefault("TEST_DATABASE_URL", "jdbc:postgresql://localhost:5432/partt");
+        properties.add("spring.datasource.url", () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
+        properties.add("spring.flyway.schemas", () -> SCHEMA);
+        properties.add("spring.datasource.username", () -> System.getenv().getOrDefault("TEST_DATABASE_USER", "partt"));
+        properties.add("spring.datasource.password", () -> System.getenv().getOrDefault("TEST_DATABASE_PASSWORD", "partt-local"));
+        properties.add("partt.storage.directory", STORAGE::toString);
+        properties.add("partt.storage.provider", () -> "mock");
+    }
+
+    @Test
+    void managersCanManageSharedTasksAndEmployeesOnlySeeTheirOwn() throws Exception {
+        var manager = login("manager@partt.test", PASSWORD);
+        var olivia = login("olivia@partt.test", PASSWORD);
+        var marcus = login("marcus@partt.test", PASSWORD);
+        var jules = login("jules@partt.test", PASSWORD);
+        long task = createTask(manager, "Shared permission test", null, "URGENT", "TODO", accountId(olivia.email), accountId(marcus.email));
+        try {
+            http.perform(get("/api/tasks/" + task).session(olivia.session)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.assignees", hasSize(2))).andExpect(jsonPath("$.creatorName").value("Sam Haddad"));
+            http.perform(get("/api/tasks/" + task).session(jules.session)).andExpect(status().isNotFound());
+            http.perform(get("/api/tasks/" + task + "/attachments").session(jules.session)).andExpect(status().isNotFound());
+            http.perform(request(delete("/api/tasks/" + task), olivia)).andExpect(status().isForbidden());
+            http.perform(request(post("/api/employees"), manager).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isForbidden());
+            http.perform(request(patch("/api/tasks/" + task + "/status"), marcus).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"status\":\"DONE\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.completedAt").isString());
+            http.perform(get("/api/tasks/" + task).session(olivia.session)).andExpect(jsonPath("$.status").value("DONE"));
+            http.perform(get("/api/tasks/" + task + "/activity").session(olivia.session)).andExpect(jsonPath("$[0].event").value("STATUS_CHANGED"));
+        } finally {
+            http.perform(request(delete("/api/tasks/" + task), manager)).andExpect(status().isNoContent());
+        }
+    }
+
+    @Test
+    void dashboardUsesAmmanDateAndExcludesCompletedOverdueTasks() throws Exception {
+        var admin = login("admin@partt.test", PASSWORD);
+        JsonNode before = body(http.perform(get("/api/dashboard").session(admin.session)).andReturn());
+        LocalDate now = LocalDate.parse("2026-01-16");
+        long overdue = createTask(admin, "Overdue metric", now.minusDays(1), "URGENT", "TODO");
+        long today = createTask(admin, "Today metric", now, "NORMAL", "IN_PROGRESS");
+        long tomorrow = createTask(admin, "Tomorrow metric", now.plusDays(1), "NORMAL", "WAITING");
+        long complete = createTask(admin, "Complete overdue metric", now.minusDays(8), "URGENT", "DONE");
+        long noDeadline = createTask(admin, "No deadline metric", null, "NORMAL", "TODO");
+        try {
+            JsonNode value = body(http.perform(get("/api/dashboard").session(admin.session)).andReturn());
+            assertThat(value.path("businessDate").asText()).isEqualTo("2026-01-16");
+            for (String key : new String[]{"overdue", "today", "tomorrow", "urgent", "completed", "noDeadline"}) {
+                assertThat(value.path("counts").path(key).asLong()).as(key)
+                        .isEqualTo(before.path("counts").path(key).asLong() + 1);
+            }
+            assertThat(value.path("counts").path("upcoming").asLong()).isEqualTo(before.path("counts").path("upcoming").asLong() + 2);
+            assertThat(value.path("counts").path("unassigned").asLong()).isEqualTo(before.path("counts").path("unassigned").asLong() + 4);
+        } finally {
+            for (long id : new long[]{overdue, today, tomorrow, complete, noDeadline}) {
+                http.perform(request(delete("/api/tasks/" + id), admin)).andExpect(status().isNoContent());
+            }
+        }
+    }
+
+    @Test
+    void attachmentsResumeAndEnforceTaskAccessForEveryOperation() throws Exception {
+        var admin = login("admin@partt.test", PASSWORD);
+        var olivia = login("olivia@partt.test", PASSWORD);
+        var outsider = login("daniel@partt.test", PASSWORD);
+        long task = createTask(admin, "Attachment authorization", null, "NORMAL", "TODO", accountId(olivia.email));
+        String path = "/api/tasks/" + task;
+        byte[] content = "A test asset for the workspace.".getBytes(StandardCharsets.UTF_8);
+        try {
+            var start = http.perform(request(post(path + "/uploads"), olivia).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"name\":\"brief.txt\",\"mimeType\":\"text/plain\",\"sizeBytes\":" + content.length + "}"))
+                    .andExpect(status().isCreated()).andReturn();
+            String upload = body(start).path("id").asText();
+            http.perform(request(post(path + "/uploads/" + upload + "/resume"), olivia))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.received").value(0));
+            http.perform(request(post(path + "/uploads/" + upload + "/resume"), outsider)).andExpect(status().isNotFound());
+            var finish = http.perform(request(put(path + "/uploads/" + upload), olivia).contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .header("Content-Range", "bytes 0-" + (content.length - 1) + "/" + content.length).content(content))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.received").value(content.length)).andReturn();
+            long file = body(finish).path("attachment").path("id").asLong();
+            http.perform(request(post(path + "/uploads/" + upload + "/resume"), olivia))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.attachment.id").value(file));
+            http.perform(get(path + "/attachments/" + file).session(outsider.session)).andExpect(status().isNotFound());
+            http.perform(get(path + "/attachments/" + file).session(admin.session)).andExpect(status().isOk()).andExpect(content().bytes(content));
+            http.perform(get(path + "/attachments/" + file).header("Range", "bytes=2-4").session(olivia.session))
+                    .andExpect(status().isPartialContent()).andExpect(content().bytes("tes".getBytes(StandardCharsets.UTF_8)));
+            http.perform(request(delete(path + "/attachments/" + file), olivia)).andExpect(status().isForbidden());
+            http.perform(request(delete(path + "/attachments/" + file), admin)).andExpect(status().isNoContent());
+            http.perform(get(path + "/attachments/" + file).session(admin.session)).andExpect(status().isNotFound());
+        } finally {
+            http.perform(request(delete(path), admin)).andExpect(status().isNoContent());
+        }
+    }
+
+    @Test
+    void accountDeactivationAndPasswordChangesRevokeSessions() throws Exception {
+        var admin = login("admin@partt.test", PASSWORD);
+        String email = "auth.test@partt.test";
+        var created = http.perform(request(post("/api/employees"), admin).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"Auth Test","email":"auth.test@partt.test","role":"EMPLOYEE","password":"temporary-test-password"}
+                        """)).andExpect(status().isCreated()).andReturn();
+        long id = body(created).path("id").asLong();
+        var employee = login(email, "temporary-test-password");
+        http.perform(post("/api/profile/password").session(employee.session).contentType(MediaType.APPLICATION_JSON)
+                .content("{}")).andExpect(status().isForbidden());
+        http.perform(request(post("/api/profile/password"), employee).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"currentPassword":"temporary-test-password","password":"new-test-password"}
+                        """)).andExpect(status().isNoContent());
+        var newSession = login(email, "new-test-password");
+        http.perform(request(put("/api/employees/" + id), admin).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"Auth Test","email":"auth.test@partt.test","role":"EMPLOYEE","active":false}
+                        """)).andExpect(status().isOk());
+        http.perform(get("/api/tasks").session(newSession.session)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void csvPreviewValidatesDuplicatesAndEntireTeam() throws Exception {
+        var manager = login("manager@partt.test", PASSWORD);
+        var csv = new MockMultipartFile("file", "tasks.csv", "text/csv", """
+                Deadline,Project,Task,Owner,Status,Notes,Days left
+                2026-01-21,Studio North,CSV asset,Olivia Chen + Marcus Reed,Waiting,Check mockup,2
+                2026-01-21,Studio North,CSV asset,Olivia Chen,Done,Duplicate,2
+                ,Studio North,CSV team task,Entire team,To Do,N/A,
+                ,Missing Client,CSV invalid,Unknown,To Do,,
+                """.getBytes(StandardCharsets.UTF_8));
+        http.perform(request(multipart("/api/tasks/import").file(csv), manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.imported").value(0)).andExpect(jsonPath("$.rows[1].problem").isString())
+                .andExpect(jsonPath("$.rows[3].problem").isString());
+        http.perform(request(multipart("/api/tasks/import").file(csv).param("commit", "true"), manager))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imported").value(2));
+        assertThat(db.sql("""
+                SELECT count(*) FROM assignments a JOIN tasks t ON t.id = a.task_id WHERE t.title = 'CSV team task'
+                """).query(Integer.class).single()).isEqualTo(5);
+        http.perform(request(multipart("/api/tasks/import").file(csv).param("commit", "true"), manager))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imported").value(0));
+    }
+
+    @Test
+    void archivingClientRetainsTaskHistory() throws Exception {
+        var manager = login("manager@partt.test", PASSWORD);
+        var created = http.perform(request(post("/api/clients"), manager).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Archive test\",\"contact\":\"\",\"email\":\"\",\"notes\":\"\",\"color\":0}"))
+                .andExpect(status().isCreated()).andReturn();
+        long client = body(created).path("id").asLong();
+        var task = http.perform(request(post("/api/tasks"), manager).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Archived deliverable\",\"description\":\"\",\"notes\":\"\",\"clientId\":"
+                        + client + ",\"priority\":\"NORMAL\",\"status\":\"TODO\",\"assigneeIds\":[]}"))
+                .andExpect(status().isCreated()).andReturn();
+        http.perform(request(patch("/api/clients/" + client + "/archive"), manager).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"archived\":true}")).andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(true));
+        http.perform(get("/api/tasks/" + body(task).path("id").asLong()).session(manager.session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.clientId").value(client));
+    }
+
+    private long createTask(Auth auth, String title, LocalDate deadline, String priority, String status, long... people) throws Exception {
+        var input = json.createObjectNode().put("title", title).put("description", "").put("notes", "")
+                .put("deadline", deadline == null ? null : deadline.toString()).put("priority", priority).put("status", status);
+        var assigned = input.putArray("assigneeIds");
+        for (long person : people) assigned.add(person);
+        return body(http.perform(request(post("/api/tasks"), auth).contentType(MediaType.APPLICATION_JSON).content(input.toString()))
+                .andExpect(status().isCreated()).andReturn()).path("id").asLong();
+    }
+
+    private long accountId(String email) {
+        return db.sql("SELECT id FROM accounts WHERE email = :email").param("email", email).query(Long.class).single();
+    }
+
+    private Auth login(String email, String password) throws Exception {
+        var start = http.perform(get("/api/session")).andExpect(status().isOk()).andReturn();
+        var session = (MockHttpSession) start.getRequest().getSession(false);
+        var auth = http.perform(post("/api/login").session(session).servletPath("/api/login")
+                .header("X-CSRF-TOKEN", body(start).path("csrf").asText()).param("email", email).param("password", password))
+                .andExpect(status().isNoContent()).andReturn();
+        var authenticated = (MockHttpSession) auth.getRequest().getSession(false);
+        var info = http.perform(get("/api/session").session(authenticated)).andExpect(status().isOk()).andReturn();
+        return new Auth(email, authenticated, body(info).path("csrf").asText());
+    }
+
+    private MockHttpServletRequestBuilder request(MockHttpServletRequestBuilder builder, Auth auth) {
+        return builder.session(auth.session).header("X-CSRF-TOKEN", auth.csrf);
+    }
+
+    private JsonNode body(MvcResult result) throws IOException {
+        return json.readTree(result.getResponse().getContentAsString());
+    }
+
+    private static Path tempDirectory() {
+        try { return Files.createTempDirectory("partt-test-files"); }
+        catch (IOException error) { throw new IllegalStateException(error); }
+    }
+
+    private record Auth(String email, MockHttpSession session, String csrf) {}
+}

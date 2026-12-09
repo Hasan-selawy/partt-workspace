@@ -1,0 +1,12 @@
+.env
+.env.local
+backend/target/
+backend/.data/
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+*.log
+.DS_Store
+
+*.tsbuildinfo

@@ -1,0 +1,19 @@
+export type Person = { id: number; name: string; color: number }
+export type Role = 'ADMIN' | 'MANAGER' | 'EMPLOYEE'
+export type Account = Person & { email: string; role: Role; active: boolean }
+export type Session = { user: Account | null; csrf: string; demo: boolean }
+export type Client = { id: number; name: string; contact: string; email: string; notes: string; color: number; archived: boolean }
+export type Status = 'TODO' | 'IN_PROGRESS' | 'TO_DISCUSS' | 'WAITING' | 'DONE'
+export type Priority = 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW'
+export type Task = {
+  id: number; title: string; description: string; notes: string; clientId: number | null; clientName: string | null
+  clientColor: number | null; assignees: Person[]; deadline: string | null; priority: Priority; status: Status
+  createdBy: number; creatorName: string; createdAt: string; updatedAt: string; completedAt: string | null
+}
+export type TaskInput = Pick<Task, 'title' | 'description' | 'notes' | 'clientId' | 'deadline' | 'priority' | 'status'> & { assigneeIds: number[] }
+export type Attachment = { id: number; name: string; sizeBytes: number; mimeType: string }
+export type Activity = { id: number; event: string; detail: string; actor: string; occurredAt: string }
+export type Progress = { id: number; name: string; total: number; completed: number }
+export type Metric = 'total' | 'open' | 'completed' | 'overdue' | 'today' | 'tomorrow' | 'upcoming' | 'urgent' | 'noDeadline' | 'unassigned'
+export type Dashboard = { businessDate: string; counts: Record<Metric, number>; workload: Progress[]; clients: Progress[] }
+export type DriveStatus = { provider: string; configured: boolean; connected: boolean; rootFolderId: string | null }

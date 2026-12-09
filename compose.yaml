@@ -1,0 +1,64 @@
+name: partt-workspace
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-partt}
+      POSTGRES_USER: ${POSTGRES_USER:-partt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-partt-local}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: ${PARTT_PROFILE:-local}
+      DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-partt}
+      POSTGRES_USER: ${POSTGRES_USER:-partt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-partt-local}
+      PARTT_DEMO: ${PARTT_DEMO:-true}
+      PARTT_ADMIN_EMAIL: ${PARTT_ADMIN_EMAIL:-}
+      PARTT_ADMIN_PASSWORD: ${PARTT_ADMIN_PASSWORD:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-mock}
+      STORAGE_DIRECTORY: /var/lib/partt/files
+      MAX_FILE_BYTES: ${MAX_FILE_BYTES:-2147483648}
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      GOOGLE_OAUTH_REDIRECT_URI: ${GOOGLE_OAUTH_REDIRECT_URI:-}
+      DRIVE_ENCRYPTION_KEY: ${DRIVE_ENCRYPTION_KEY:-}
+    volumes:
+      - mock_files:/var/lib/partt/files
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--noproxy", "*", "--fail", "--silent", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  mock_files:
