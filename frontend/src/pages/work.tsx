@@ -52,7 +52,7 @@ export const Units = ({ ts }: { ts: Task[] }) => {
 
 function TeamLoad() {
   const ws = useWS()
-  const l = ws.team.filter(p => p.active && p.role === 'EMPLOYEE').map(p => { const ts = ws.tasks.filter(t => t.assignees.some(a => a.id === p.id)); return { p, ts, k: count(ts, ws.today) } })
+  const l = ws.assignable.map(p => { const ts = ws.tasks.filter(t => t.assignees.some(a => a.id === p.id)); return { p, ts, k: count(ts, ws.today) } })
     .sort((a, b) => b.k.open - a.k.open)
   return <section className="sec"><div className="sech"><h2>Team workload</h2><p className="hint">One block is one active task</p></div>
     {l.length ? <div className="tl">{l.map(({ p, ts, k }) => <a key={p.id} className="tlr" href={'#person-' + p.id}><Av p={p} s={32} />
@@ -85,7 +85,7 @@ export function Dashboard() {
 }
 
 export function MyTasks() {
-  const ws = useWS(), all = ws.tasks, f = ws.filter('mine'), l = applyF(all, f, ws.today), o = l.filter(open_).sort(byUrg), k = count(all, ws.today)
+  const ws = useWS(), all = ws.tasks.filter(t => t.assignees.some(p => p.id === ws.user.id)), f = ws.filter('mine'), l = applyF(all, f, ws.today), o = l.filter(open_).sort(byUrg), k = count(all, ws.today)
   const lf = (t: Task) => left(t, ws.today)
   const score = (t: Task) => (t.deadline == null ? 40 : lf(t)! * 3) - pN(t.priority) * 4 + (t.status === 'WAITING' ? 100 : t.status === 'TO_DISCUSS' ? 6 : 0)
   const next = [...all.filter(open_)].sort((a, b) => score(a) - score(b))[0]

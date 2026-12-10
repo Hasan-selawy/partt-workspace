@@ -47,7 +47,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 }
 
 export type WS = {
-  user: Account; manager: boolean; admin: boolean; demo: boolean; today: string
+  user: Account; manager: boolean; admin: boolean; seeAll: boolean; demo: boolean; today: string
   tasks: Task[]; clients: ClientRef[]; clientRecords: Client[]; team: Account[]; files: Attachment[]
   loading: boolean; failure: string; stale: boolean; reload: (quiet?: boolean) => Promise<void>
   route: string; go: (route: string) => void
@@ -73,23 +73,28 @@ export const inputOf = (t: Task): TaskInput => ({
   priority: t.priority, status: t.status, assigneeIds: t.assignees.map(p => p.id),
 })
 
-const MANAGER_ONLY = ['dashboard', 'tasks', 'clients', 'team']
+const MANAGER_ONLY = ['dashboard', 'team']
+const SEE_ALL = ['tasks', 'clients']
 export const homeRoute = (manager: boolean) => manager ? 'dashboard' : 'my-tasks'
 const LEGACY: Record<string, string> = { drive: 'setup-drive', profile: 'setup-account', settings: 'app-settings' }
-function resolve(hash: string, manager: boolean) {
-  const raw = hash.replace(/^#/, ''), r = LEGACY[raw] ?? raw
-  if (!r) return homeRoute(manager)
-  if (r.startsWith('client-') || r.startsWith('person-')) return manager ? r : homeRoute(manager)
+type Access = { manager: boolean; seeAll: boolean; assignable: boolean }
+function resolve(hash: string, a: Access) {
+  const raw = hash.replace(/^#/, ''), r = LEGACY[raw] ?? raw, home = homeRoute(a.manager)
+  if (!r) return home
+  if (r.startsWith('client-')) return a.seeAll ? r : home
+  if (r.startsWith('person-')) return a.manager ? r : home
   if (r.startsWith('setup-')) return r
-  if (r === 'my-tasks') return manager ? 'dashboard' : r
-  if (MANAGER_ONLY.includes(r)) return manager ? r : homeRoute(manager)
-  return ['board', 'calendar', 'files', 'app-settings', 'wall'].includes(r) ? r : homeRoute(manager)
+  if (r === 'my-tasks') return a.assignable ? r : home
+  if (MANAGER_ONLY.includes(r)) return a.manager ? r : home
+  if (SEE_ALL.includes(r)) return a.seeAll ? r : home
+  return ['board', 'calendar', 'files', 'app-settings', 'wall'].includes(r) ? r : home
 }
 
 export function WorkspaceProvider({ session, onSession, children }: { session: Session; onSession: (s: Session, notice?: string) => void; children: ReactNode }) {
   const { toast } = useUI()
   const [user, setUser] = useState(session.user!)
-  const manager = user.role !== 'EMPLOYEE', admin = user.role === 'ADMIN'
+  const manager = user.role !== 'EMPLOYEE', admin = user.role === 'ADMIN', seeAll = manager || user.viewAll
+  const access = useMemo<Access>(() => ({ manager, seeAll, assignable: !admin }), [manager, seeAll, admin])
   const [tasks, setTasks] = useState<Task[]>([])
   const [clientRecords, setClientRecords] = useState<Client[]>([])
   const [team, setTeam] = useState<Account[]>([])
@@ -98,7 +103,7 @@ export function WorkspaceProvider({ session, onSession, children }: { session: S
   const [loading, setLoading] = useState(true)
   const [failure, setFailure] = useState('')
   const [stale, setStale] = useState(false)
-  const [route, setRoute] = useState(() => resolve(location.hash, manager))
+  const [route, setRoute] = useState(() => resolve(location.hash, access))
   const [filters, setFilters] = useState<Record<string, TF>>({})
   const [openId, setOpenId] = useState<number | null>(null)
   const [form, setForm] = useState<WS['form']>(null)
@@ -111,7 +116,7 @@ export function WorkspaceProvider({ session, onSession, children }: { session: S
     try {
       const [t, d, c, people, f] = await Promise.all([
         api<Task[]>('/tasks'), api<Dashboard>('/dashboard'),
-        manager ? api<Client[]>('/clients') : Promise.resolve(null),
+        seeAll ? api<Client[]>('/clients') : Promise.resolve(null),
         manager ? api<Account[]>('/employees') : Promise.resolve(null),
         api<Attachment[]>('/attachments'),
       ])
@@ -125,7 +130,7 @@ export function WorkspaceProvider({ session, onSession, children }: { session: S
       } else if (quiet) setStale(true)
       else setFailure(message(error))
     } finally { busy.current = false; setLoading(false) }
-  }, [manager, onSession])
+  }, [manager, seeAll, onSession])
 
   useEffect(() => { void reload() }, [reload])
   useEffect(() => {
@@ -141,7 +146,7 @@ export function WorkspaceProvider({ session, onSession, children }: { session: S
   }), [])
   useEffect(() => {
     const change = () => {
-      const next = resolve(location.hash, manager)
+      const next = resolve(location.hash, access)
       setRoute(current => {
         if (current !== next) { setOpenId(null); document.getElementById('main')?.scrollTo(0, 0) }
         return next
@@ -150,23 +155,23 @@ export function WorkspaceProvider({ session, onSession, children }: { session: S
     }
     window.addEventListener('hashchange', change)
     return () => window.removeEventListener('hashchange', change)
-  }, [manager])
+  }, [access])
 
   const go = useCallback((r: string) => {
     if (location.hash.slice(1) !== r) location.hash = r
-    else setRoute(resolve(r, manager))
-  }, [manager])
+    else setRoute(resolve(r, access))
+  }, [access])
 
-  const clients = useMemo<ClientRef[]>(() => manager ? clientRecords
+  const clients = useMemo<ClientRef[]>(() => seeAll ? clientRecords
     : [...new Map(tasks.filter(t => t.clientId != null).map(t => [t.clientId!, { id: t.clientId!, name: t.clientName!, archived: false }])).values()]
-      .sort((a, b) => a.name.localeCompare(b.name)), [manager, clientRecords, tasks])
+      .sort((a, b) => a.name.localeCompare(b.name)), [seeAll, clientRecords, tasks])
   const directory = useMemo(() => {
     const map = new Map<string, Person>()
     for (const p of [user, ...team, ...tasks.flatMap(t => t.assignees)]) if (!map.has(p.name)) map.set(p.name, p)
     return map
   }, [user, team, tasks])
   const person = useCallback((name: string) => directory.get(name) ?? { id: 0, name, color: [...name].reduce((s, c) => s + c.charCodeAt(0), 0) % 6 }, [directory])
-  const assignable = useMemo(() => team.filter(p => p.active && p.role === 'EMPLOYEE'), [team])
+  const assignable = useMemo(() => team.filter(p => p.active && p.role !== 'ADMIN'), [team])
   const filesOf = useCallback((id: number) => files.filter(f => f.taskId === id), [files])
 
   const upsert = useCallback((t: Task) => setTasks(all => all.some(x => x.id === t.id) ? all.map(x => x.id === t.id ? t : x) : [t, ...all]), [])
@@ -175,7 +180,7 @@ export function WorkspaceProvider({ session, onSession, children }: { session: S
   const canStatus = (t: Task) => manager || mine(t)
   const canDeadline = (t: Task) => manager || (mine(t) && user.editDeadlines)
   const canPriority = (t: Task) => manager || (mine(t) && user.editPriorities)
-  const canNotes = (t: Task) => manager || (mine(t) && user.editNotes)
+  const canNotes = (t: Task) => manager || (user.editNotes && (mine(t) || user.viewAll))
 
   const fail = (error: unknown) => { toast(message(error), { bad: true }); void reload(true) }
 
@@ -230,7 +235,7 @@ export function WorkspaceProvider({ session, onSession, children }: { session: S
   }
 
   const value: WS = {
-    user, manager, admin, demo: session.demo, today, tasks, clients, clientRecords, team, files, loading, failure, stale, reload, route, go,
+    user, manager, admin, seeAll, demo: session.demo, today, tasks, clients, clientRecords, team, files, loading, failure, stale, reload, route, go,
     filter: k => filters[k] ?? blankT(),
     setFilter: (k, f) => setFilters(all => ({ ...all, [k]: typeof f === 'function' ? f(all[k] ?? blankT()) : f })),
     openTasks: f => { setFilters(all => ({ ...all, tasks: { ...blankT(), ...f } })); go('tasks') },

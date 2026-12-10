@@ -143,11 +143,11 @@ class CsvImportController {
         for (String owner : owners.split("\\+", -1)) {
             String name = normalize(owner);
             if (TEAM_ALIASES.contains(name)) {
-                employees.stream().filter(person -> person.active() && person.role() == Role.EMPLOYEE).map(Account::id).forEach(ids::add);
+                employees.stream().filter(person -> person.active() && person.role() != Role.ADMIN).map(Account::id).forEach(ids::add);
                 continue;
             }
             var matches = employees.stream()
-                    .filter(person -> person.active() && person.role() == Role.EMPLOYEE)
+                    .filter(person -> person.active() && person.role() != Role.ADMIN)
                     .filter(person -> normalize(person.name()).equals(name) || normalize(person.email()).equals(name)).toList();
             if (matches.size() != 1) throw new IllegalArgumentException("Each owner must match one active employee by name or email.");
             ids.add(matches.getFirst().id());

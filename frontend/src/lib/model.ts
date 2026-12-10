@@ -11,8 +11,8 @@ export const PRI: { id: Priority; name: string; cls: string }[] = [
   { id: 'HIGH', name: 'High', cls: 'high' }, { id: 'URGENT', name: 'Urgent', cls: 'urgent' },
 ]
 export const ROLES: { id: Role; name: string; text: string }[] = [
-  { id: 'EMPLOYEE', name: 'Employee', text: 'Sees their own tasks and files, and updates their progress' },
-  { id: 'MANAGER', name: 'Manager', text: 'Sees everyone, creates and assigns tasks, manages clients' },
+  { id: 'EMPLOYEE', name: 'Employee', text: 'Works on their own tasks. You can let them see all tasks and clients below' },
+  { id: 'MANAGER', name: 'Manager', text: 'Sees everyone, creates and assigns tasks, manages clients, and can be assigned tasks' },
   { id: 'ADMIN', name: 'Administrator', text: 'Everything, plus accounts and Google Drive' },
 ]
 export const sOf = (id: Status) => STATUS.find(s => s.id === id)!

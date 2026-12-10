@@ -89,7 +89,7 @@ function AccountSec() {
     <Field label="Name" id="ac-n" err={e.name} hint={!ws.admin ? 'Only an administrator can change this.' : undefined}><input id="ac-n" disabled={!ws.admin} maxLength={100} value={d.name} onChange={x => setD({ ...d, name: x.target.value })} /></Field>
     <Field label="Email address" id="ac-e" err={e.email} hint={ws.admin ? 'Changing your email signs you out.' : 'Only an administrator can change this.'}>
       <input id="ac-e" type="email" disabled={!ws.admin} maxLength={254} value={d.email} onChange={x => setD({ ...d, email: x.target.value })} /></Field>
-    {p.role === 'EMPLOYEE' && <dl className="info" style={{ marginBottom: 20 }}><div><dt>Change deadlines</dt><dd>{p.editDeadlines ? 'Allowed' : 'Not allowed'}</dd></div>
+    {p.role === 'EMPLOYEE' && <dl className="info" style={{ marginBottom: 20 }}><div><dt>See all tasks and clients</dt><dd>{p.viewAll ? 'Allowed' : 'Not allowed'}</dd></div><div><dt>Change deadlines</dt><dd>{p.editDeadlines ? 'Allowed' : 'Not allowed'}</dd></div>
       <div><dt>Change priority</dt><dd>{p.editPriorities ? 'Allowed' : 'Not allowed'}</dd></div><div><dt>Edit notes</dt><dd>{p.editNotes ? 'Allowed' : 'Not allowed'}</dd></div></dl>}
   </FormSec>
 }

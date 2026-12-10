@@ -51,7 +51,7 @@ class DashboardController {
         List<Progress> team = db.sql("""
                 SELECT u.id, u.name, count(t.id) AS total, count(t.id) FILTER (WHERE t.status = 'DONE') AS completed
                 FROM accounts u LEFT JOIN assignments a ON a.account_id = u.id LEFT JOIN tasks t ON t.id = a.task_id
-                WHERE u.active AND u.role = 'EMPLOYEE' GROUP BY u.id ORDER BY u.name
+                WHERE u.active AND u.role IN ('EMPLOYEE', 'MANAGER') GROUP BY u.id ORDER BY u.name
                 """).query(Progress.class).list();
         List<Progress> clients = db.sql("""
                 SELECT c.id, c.name, count(t.id) AS total, count(t.id) FILTER (WHERE t.status = 'DONE') AS completed

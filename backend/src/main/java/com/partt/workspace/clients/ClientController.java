@@ -14,9 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
 public class ClientController {
     private final JdbcClient db;
+    private final com.partt.workspace.accounts.AccountService accounts;
 
-    ClientController(JdbcClient db) {
+    ClientController(JdbcClient db, com.partt.workspace.accounts.AccountService accounts) {
         this.db = db;
+        this.accounts = accounts;
     }
 
     record Client(long id, String name, String contact, String email, String notes, int color, boolean archived) {}
@@ -25,7 +27,11 @@ public class ClientController {
                  @Min(0) @Max(5) int color) {}
 
     @GetMapping
-    List<Client> list() {
+    @PreAuthorize("isAuthenticated()")
+    List<Client> list(java.security.Principal actor) {
+        if (!accounts.account(actor.getName()).seesAll()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account can only see the clients of its own tasks.");
+        }
         return db.sql("SELECT id, name, contact, email, notes, color, archived FROM clients ORDER BY name, id")
                 .query(Client.class).list();
     }

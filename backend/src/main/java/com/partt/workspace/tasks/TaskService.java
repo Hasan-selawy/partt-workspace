@@ -63,13 +63,31 @@ public class TaskService {
                 .param("id", id).query(this::mapTask).optional().orElseThrow(TaskService::notFound);
     }
 
+    /** The account may read the task: it manages tasks, sees everything, or is assigned. */
     public void requireVisible(long id, Account account, boolean lock) {
+        check(id, account, lock, account.seesAll());
+    }
+
+    /** The account may change the task: it manages tasks or is assigned. Seeing everything is not enough. */
+    public void requireAssigned(long id, Account account, boolean lock) {
+        requireVisible(id, account, lock);
+        if (!account.managesTasks() && !assigned(id, account)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only people assigned to this task can change it.");
+        }
+    }
+
+    private boolean assigned(long id, Account account) {
+        return db.sql("SELECT 1 FROM assignments WHERE task_id = :id AND account_id = :account")
+                .param("id", id).param("account", account.id()).query(Integer.class).optional().isPresent();
+    }
+
+    private void check(long id, Account account, boolean lock, boolean all) {
         // Lock the task before checking assignments so a concurrent reassignment is observed.
         if (lock && db.sql("SELECT id FROM tasks WHERE id = :id FOR UPDATE")
                 .param("id", id).query(Long.class).optional().isEmpty()) {
             throw notFound();
         }
-        if (visible(db.sql("SELECT t.id FROM tasks t WHERE t.id = :id AND " + VISIBLE), account)
+        if (db.sql("SELECT t.id FROM tasks t WHERE t.id = :id AND " + VISIBLE).param("admin", all).param("account", account.id())
                 .param("id", id).query(Long.class).optional().isEmpty()) {
             throw notFound();
         }
@@ -91,7 +109,7 @@ public class TaskService {
 
     @Transactional
     public Task update(long id, Input input, Account account) {
-        requireVisible(id, account, true);
+        requireAssigned(id, account, true);
         Task before = get(id, account);
         validateReferences(input, before);
         fields(db.sql("""
@@ -121,11 +139,14 @@ public class TaskService {
     public Task changeAssignedTask(long id, Changes changes, Account account) {
         requireVisible(id, account, true);
         // Serialize delegated writes with revocation and deactivation of the acting account.
-        var actor = db.sql("SELECT id, name, email, role, color, active, edit_deadlines, edit_priorities, edit_notes FROM accounts WHERE id = :id AND active FOR SHARE")
+        var actor = db.sql("SELECT " + com.partt.workspace.accounts.AccountService.FIELDS + " FROM accounts WHERE id = :id AND active FOR SHARE")
                 .param("id", account.id()).query(Account.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
         requireVisible(id, actor, false);
         boolean deadline = changes.changeDeadline() || changes.deadline() != null;
+        boolean notesOnly = changes.status() == null && !deadline && changes.priority() == null && changes.notes() != null;
+        // Someone who sees every task may edit notes on any of them with the notes right; everything else needs an assignment.
+        if (!(notesOnly && actor.viewAll() && actor.editNotes())) requireAssigned(id, actor, false);
         if (!actor.managesTasks() && ((deadline && !actor.editDeadlines())
                 || (changes.priority() != null && !actor.editPriorities()) || (changes.notes() != null && !actor.editNotes()))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account does not have permission to change that task field.");
@@ -151,7 +172,7 @@ public class TaskService {
 
     @Transactional
     public Task updateStatus(long id, Status status, Account account) {
-        requireVisible(id, account, true);
+        requireAssigned(id, account, true);
         if (get(id, account).status() == status) return get(id, account);
         db.sql("""
                 UPDATE tasks SET status = :status, updated_at = now(),
@@ -164,7 +185,7 @@ public class TaskService {
 
     @Transactional
     public void delete(long id, Account account) {
-        requireVisible(id, account, true);
+        requireAssigned(id, account, true);
         // Files filed into a client folder belong to the client's records, so they stay and lose only the task link.
         db.sql("UPDATE attachments SET task_id = NULL WHERE task_id = :id AND folder_id IS NOT NULL").param("id", id).update();
         db.sql("""
@@ -184,7 +205,7 @@ public class TaskService {
                 FROM task_activity h JOIN accounts a ON a.id = h.actor_id JOIN tasks t ON t.id = h.task_id
                 WHERE h.task_id = :id AND
                 """ + VISIBLE + " ORDER BY h.id DESC").param("id", id)
-                .param("admin", account.managesTasks()).param("account", account.id()).query(Activity.class).list();
+                .param("admin", account.seesAll()).param("account", account.id()).query(Activity.class).list();
     }
 
     public void activity(long id, Account account, String event, String detail) {
@@ -207,9 +228,9 @@ public class TaskService {
         var newAssignees = new java.util.HashSet<>(input.assigneeIds());
         if (before != null) before.assignees().forEach(person -> newAssignees.remove(person.id()));
         if (!newAssignees.isEmpty() && db.sql("""
-                SELECT id FROM accounts WHERE id IN (:ids) AND role = 'EMPLOYEE' AND active FOR SHARE
+                SELECT id FROM accounts WHERE id IN (:ids) AND role IN ('EMPLOYEE', 'MANAGER') AND active FOR SHARE
                 """).param("ids", newAssignees).query(Long.class).list().size() != newAssignees.size()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select active employees as new assignees.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select active employees or managers as new assignees.");
         }
     }
 
@@ -227,7 +248,7 @@ public class TaskService {
     }
 
     private JdbcClient.StatementSpec visible(JdbcClient.StatementSpec statement, Account account) {
-        return statement.param("admin", account.managesTasks()).param("account", account.id());
+        return statement.param("admin", account.seesAll()).param("account", account.id());
     }
 
     private Task mapTask(ResultSet row, int index) throws SQLException {

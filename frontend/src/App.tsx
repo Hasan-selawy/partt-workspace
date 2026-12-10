@@ -48,15 +48,16 @@ function Login({ demo, notice, onLogin }: { demo: boolean; notice: string; onLog
   </div></main><div className="lart" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <Mark s={220} key={i} />)}</div></div>
 }
 
-const NAV: [string, string, IconName, 'm' | 'e' | 'a'][] = [['dashboard', 'Dashboard', 'layout-dashboard', 'm'], ['my-tasks', 'My tasks', 'circle-check-big', 'e'],
-  ['tasks', 'All tasks', 'list-checks', 'm'], ['board', 'Board', 'square-kanban', 'a'], ['calendar', 'Calendar', 'calendar', 'a'], ['clients', 'Clients', 'briefcase', 'm'],
+// m: managers and admins, s: anyone who sees every task, e: anyone who can be assigned tasks, a: everyone.
+const NAV: [string, string, IconName, 'm' | 's' | 'e' | 'a'][] = [['dashboard', 'Dashboard', 'layout-dashboard', 'm'], ['my-tasks', 'My tasks', 'circle-check-big', 'e'],
+  ['tasks', 'All tasks', 'list-checks', 's'], ['board', 'Board', 'square-kanban', 'a'], ['calendar', 'Calendar', 'calendar', 'a'], ['clients', 'Clients', 'briefcase', 's'],
   ['team', 'Team', 'users', 'm'], ['files', 'Files', 'folder', 'a'], ['app-settings', 'Settings', 'settings', 'a']]
 
 function useShell() {
   const ws = useWS(), ui = useUI(), pr = usePrefs()
-  const nav = NAV.filter(n => n[3] === 'a' || (n[3] === 'm') === ws.manager)
+  const nav = NAV.filter(n => n[3] === 'a' || (n[3] === 'm' ? ws.manager : n[3] === 's' ? ws.seeAll : !ws.admin))
   const on = (k: string) => ws.route === k || (k === 'clients' && ws.route.startsWith('client-')) || (k === 'team' && ws.route.startsWith('person-')) || (k === 'app-settings' && ws.route.startsWith('setup-'))
-  const badge = (k: string) => { if (k !== 'my-tasks') return 0; const c = count(ws.tasks, ws.today); return c.late + c.today }
+  const badge = (k: string) => { if (k !== 'my-tasks') return 0; const c = count(ws.tasks.filter(t => t.assignees.some(p => p.id === ws.user.id)), ws.today); return c.late + c.today }
   const out = async () => { try { clearUploads(); ws.onSession(await logout()); history.replaceState(null, '', '#') } catch (error) { ui.toast(message(error), { bad: true }) } }
   const signOut = () => activeUploads() ? ui.confirm({ title: 'Sign out while files are uploading?', text: `${pl(activeUploads(), 'upload')} will stop. You can resume by choosing the same files again.`, label: 'Sign out', run: out }) : void out()
   const toggleDark = () => pr.setMode(pr.dark ? 'light' : 'dark')
@@ -113,7 +114,7 @@ function GlobalSearch() {
   const groups: [string, Hit[]][] = n ? ([
     ['Tasks', ws.tasks.filter(t => has(t.title) || has(t.clientName ?? '')).sort((a, b) => Number(has(b.title)) - Number(has(a.title)) || Number(open_(b)) - Number(open_(a)) || byUrg(a, b)).slice(0, 6)
       .map(t => ({ k: 't' + t.id, icon: <SI id={t.status} s={18} />, a: t.title, b: `${t.clientName ?? 'No client'}, ${remain(t, ws.today).toLowerCase()}`, run: () => ws.openTask(t.id) }))],
-    ['Clients', ws.manager ? ws.clientRecords.filter(c => has(c.name)).slice(0, 4).map(c => ({ k: 'c' + c.id, icon: <I n="briefcase" />, a: c.name,
+    ['Clients', ws.seeAll ? ws.clientRecords.filter(c => has(c.name)).slice(0, 4).map(c => ({ k: 'c' + c.id, icon: <I n="briefcase" />, a: c.name,
       b: pl(ws.tasks.filter(t => t.clientId === c.id && open_(t)).length, 'active task'), run: () => ws.go('client-' + c.id) })) : []],
     ['Employees', ws.manager ? ws.team.filter(p => has(p.name) || has(p.email)).slice(0, 4).map(p => ({ k: 'p' + p.id, icon: <Av p={p} s={24} />, a: p.name, b: rName(p.role), run: () => ws.go('person-' + p.id) })) : []],
     ['Files', ws.files.filter(f => f.taskId != null && has(f.name)).slice(0, 5).map(f => ({ k: 'f' + f.id, icon: <Thumb f={f} s={28} />, a: f.name,

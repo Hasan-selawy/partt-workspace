@@ -75,7 +75,7 @@ class AttachmentService {
                 WHERE f.task_id IS NULL OR :manager
                    OR EXISTS (SELECT 1 FROM assignments a WHERE a.task_id = f.task_id AND a.account_id = :account)
                 ORDER BY f.created_at DESC, f.id DESC
-                """).param("manager", account.managesTasks()).param("account", account.id())
+                """).param("manager", account.seesAll()).param("account", account.id())
                 .query(Attachment.class).list();
     }
 
@@ -103,7 +103,7 @@ class AttachmentService {
                     task == null ? null : task.clientName(), folder, name, mime, size));
             String locator = active.name().equals("drive") ? secrets.seal(location.locator(), id.toString()) : "";
             return transactions.execute(transaction -> {
-                if (taskId != null) tasks.requireVisible(taskId, account, true);
+                if (taskId != null) tasks.requireAssigned(taskId, account, true);
                 db.sql("""
                         INSERT INTO file_uploads (id, task_id, folder_id, account_id, name, mime_type, size_bytes, provider, encrypted_location, storage_key)
                         VALUES (:id, :task, :folder, :account, :name, :mime, :size, :provider, :locator, :key)
@@ -118,9 +118,9 @@ class AttachmentService {
     }
 
     Upload transfer(Long taskId, UUID id, Account account, String contentRange, InputStream stream) {
-        if (taskId != null) tasks.requireVisible(taskId, account, false);
+        if (taskId != null) tasks.requireAssigned(taskId, account, false);
         return transactions.execute(transaction -> {
-            if (taskId != null) tasks.requireVisible(taskId, account, true);
+            if (taskId != null) tasks.requireAssigned(taskId, account, true);
             var pending = db.sql("""
                     SELECT id, name, size_bytes, mime_type, provider, encrypted_location, storage_key, received, attachment_id, folder_id
                     FROM file_uploads WHERE id = :id AND COALESCE(task_id, 0) = :task AND account_id = :account FOR UPDATE

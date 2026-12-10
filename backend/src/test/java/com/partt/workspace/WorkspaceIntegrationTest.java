@@ -273,7 +273,7 @@ class WorkspaceIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.imported").value(2));
         assertThat(db.sql("""
                 SELECT count(*) FROM assignments a JOIN tasks t ON t.id = a.task_id WHERE t.title = 'CSV team task'
-                """).query(Integer.class).single()).isEqualTo(5);
+                """).query(Integer.class).single()).isEqualTo(6);
         http.perform(request(multipart("/api/tasks/import").file(csv).param("commit", "true"), manager))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.imported").value(0));
     }
@@ -293,6 +293,48 @@ class WorkspaceIntegrationTest {
                 .content("{\"archived\":true}")).andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(true));
         http.perform(get("/api/tasks/" + body(task).path("id").asLong()).session(manager.session))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.clientId").value(client));
+    }
+
+    @Test
+    void viewAllShowsEveryTaskReadOnlyAndManagersCanBeAssigned() throws Exception {
+        var admin = login("admin@partt.test", PASSWORD);
+        var marcus = login("marcus@partt.test", PASSWORD);
+        long person = accountId(marcus.email);
+        long manager = accountId("manager@partt.test");
+        long task = createTask(admin, "Someone else's task", null, "NORMAL", "TODO", manager);
+        String account = "/api/employees/" + person;
+        var settings = json.createObjectNode().put("name", "Marcus Reed").put("email", marcus.email).put("role", "EMPLOYEE").put("active", true);
+        try {
+            http.perform(get("/api/tasks/" + task).session(marcus.session)).andExpect(status().isNotFound());
+            http.perform(get("/api/clients").session(marcus.session)).andExpect(status().isForbidden());
+            http.perform(get("/api/employees").session(login("manager@partt.test", PASSWORD).session))
+                    .andExpect(jsonPath("$[?(@.email == 'manager@partt.test')]").isNotEmpty());
+
+            settings.put("viewAll", true);
+            http.perform(request(put(account), admin).contentType(MediaType.APPLICATION_JSON).content(settings.toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.viewAll").value(true));
+            http.perform(get("/api/tasks/" + task).session(marcus.session)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.assignees[0].id").value((int) manager));
+            http.perform(get("/api/clients").session(marcus.session)).andExpect(status().isOk());
+            http.perform(get("/api/tasks/" + task + "/activity").session(marcus.session)).andExpect(status().isOk());
+            http.perform(request(patch("/api/tasks/" + task + "/status"), marcus).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"status\":\"DONE\"}")).andExpect(status().isForbidden());
+            http.perform(request(patch("/api/tasks/" + task + "/details"), marcus).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"notes\":\"Looks good\"}")).andExpect(status().isForbidden());
+            http.perform(request(post("/api/tasks/" + task + "/uploads"), marcus).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"name\":\"x.txt\",\"mimeType\":\"text/plain\",\"sizeBytes\":1}")).andExpect(status().isForbidden());
+
+            settings.put("editNotes", true).put("editDeadlines", true);
+            http.perform(request(put(account), admin).contentType(MediaType.APPLICATION_JSON).content(settings.toString())).andExpect(status().isOk());
+            http.perform(request(patch("/api/tasks/" + task + "/details"), marcus).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"notes\":\"Looks good\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.notes").value("Looks good"));
+            http.perform(request(patch("/api/tasks/" + task + "/details"), marcus).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"changeDeadline\":true,\"deadline\":\"2026-05-12\"}")).andExpect(status().isForbidden());
+        } finally {
+            settings.put("viewAll", false).put("editNotes", false).put("editDeadlines", false);
+            http.perform(request(put(account), admin).contentType(MediaType.APPLICATION_JSON).content(settings.toString())).andExpect(status().isOk());
+            http.perform(request(delete("/api/tasks/" + task), admin)).andExpect(status().isNoContent());
+        }
     }
 
     @Test

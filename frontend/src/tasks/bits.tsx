@@ -113,7 +113,7 @@ export function Filters({ fkey, keys, base }: { fkey: string; keys: FilterKey[];
   const ws = useWS(), pk = usePickers(), f = ws.filter(fkey)
   const set = (patch: Partial<TF>) => ws.setFilter(fkey, x => ({ ...x, ...patch, page: 0, sel: [] }))
   const scope = base ?? ws.tasks
-  const people = ws.manager ? ws.team.filter(p => p.role === 'EMPLOYEE')
+  const people = ws.manager ? ws.team.filter(p => p.role !== 'ADMIN')
     : [...new Map(scope.flatMap(t => t.assignees).map(p => [p.id, p])).values()].sort((a, b) => a.name.localeCompare(b.name))
   const clientOpts: [number, string][] = [...ws.clients.filter(c => !c.archived).map(c => [c.id, c.name] as [number, string]),
     ...(scope.some(t => t.clientId == null) ? [[0, 'No client'] as [number, string]] : [])]

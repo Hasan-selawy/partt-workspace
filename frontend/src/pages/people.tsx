@@ -89,11 +89,11 @@ export function Clients() {
       <button type="button" className={cx('fbtn', f.show !== 'active' && 'on')} onClick={e => pk.one(e, 'Show', Object.entries(SHOW) as [ClientView['show'], string][], f.show, v => setF({ ...f, show: v }))}>{SHOW[f.show]}<I n="chevron-down" s={14} /></button>
       <button type="button" className="fbtn" onClick={e => pk.one(e, 'Sort by', Object.entries(SORT) as [ClientView['sort'], string][], f.sort, v => setF({ ...f, sort: v }))}><I n="arrow-up-down" s={15} />{SORT[f.sort]}</button>
       <span className="sp" /><Seg label="View" value={f.view} onChange={v => setF({ ...f, view: v })} opts={[['cards', 'Card view', 'layout-grid'], ['list', 'List view', 'list']]} />
-      <Btn k="pri" icon="plus" onClick={() => acts.edit()}>Add client</Btn></div>
+      {ws.manager && <Btn k="pri" icon="plus" onClick={() => acts.edit()}>Add client</Btn>}</div>
     {!l.length ? <Empty title={f.q ? 'No clients match' : f.show === 'arch' ? 'The archive is empty' : f.show === 'late' ? 'No client has overdue tasks' : 'No clients yet'}
       text={f.q ? 'Check the spelling or clear the search.' : f.show === 'arch' ? 'Archived clients are kept here with all their tasks and files.' : f.show === 'late' ? undefined : 'Add a client to start grouping tasks and files.'} />
       : f.view === 'cards' ? <div className="cc">{l.map(({ c, k, team }) => <article key={c.id} onClick={() => ws.go('client-' + c.id)}>
-        <header><a href={'#client-' + c.id} onClick={e => e.stopPropagation()}>{c.name}</a><IBtn icon="ellipsis" label={'Actions for ' + c.name} onClick={e => acts.menu(e, c)} /></header>
+        <header><a href={'#client-' + c.id} onClick={e => e.stopPropagation()}>{c.name}</a>{ws.manager && <IBtn icon="ellipsis" label={'Actions for ' + c.name} onClick={e => acts.menu(e, c)} />}</header>
         <div className="ccp"><Bar v={pct(k)} label="Task progress" /><span>{Math.round(pct(k))}%</span></div>
         <dl><div><dt>Active</dt><dd>{k.open}</dd></div><div><dt>Done</dt><dd>{k.done}</dd></div><div className={k.late ? 'bad' : undefined}><dt>Overdue</dt><dd>{k.late}</dd></div></dl>
         <footer><Avs people={team} max={4} /><span>Next: {nextTxt(k, ws.today)}</span></footer></article>)}</div>
@@ -102,7 +102,7 @@ export function Clients() {
           <tbody>{l.map(({ c, k, team }) => <tr key={c.id} onClick={() => ws.go('client-' + c.id)}><td><button type="button" className="tname">{c.name}</button></td>
             <td className="hp"><Avs people={team} max={4} /></td><td className="num">{k.open}</td><td className="num hp">{k.done}</td><td className={cx('num', k.late && 'bad')}>{k.late}</td>
             <td className="nw">{nextTxt(k, ws.today)}</td><td className="hp"><Bar v={pct(k)} /></td>
-            <td className="k-act" onClick={e => e.stopPropagation()}><IBtn icon="ellipsis" label="Client actions" onClick={e => acts.menu(e, c)} /></td></tr>)}</tbody></table></div>}
+            <td className="k-act" onClick={e => e.stopPropagation()}>{ws.manager && <IBtn icon="ellipsis" label="Client actions" onClick={e => acts.menu(e, c)} />}</td></tr>)}</tbody></table></div>}
   </div>
 }
 
@@ -116,7 +116,7 @@ export function ClientPage({ id }: { id: number }) {
   const pct = k.all ? k.done / k.all * 100 : 0
   return <div className={cx('page', tab === 'board' && 'wide')}><div className="hd"><div><h1>{c.name}</h1>
     <p className="hint">{contact ? 'Contact: ' + contact : 'No contact details yet'}{c.archived ? '. This client is archived.' : ''}</p></div>
-    <div className="brow"><Btn icon="ellipsis" aria-label="Client actions" onClick={e => acts.menu(e, c)} />{!c.archived && <CreateBtn ctx={{ clientId: id }} />}</div></div>
+    <div className="brow">{ws.manager && <Btn icon="ellipsis" aria-label="Client actions" onClick={e => acts.menu(e, c)} />}{!c.archived && <CreateBtn ctx={{ clientId: id }} />}</div></div>
     <div className="tabs" role="tablist">{tabs.map(([v, n, b]) => <button type="button" key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{n}{b != null && <b>{b}</b>}</button>)}</div>
     {tab === 'overview' && <><div className="cov"><div className="covp"><strong>{Math.round(pct)}%</strong><div><Bar v={pct} label="Task progress" /><p>{k.done} of {pl(k.all, 'task')} done</p></div></div>
       <dl className="kv"><div><dt>Active</dt><dd>{k.open}</dd></div><div className={k.late ? 'bad' : undefined}><dt>Overdue</dt><dd>{k.late}</dd></div><div><dt>Due today</dt><dd>{k.today}</dd></div>
@@ -136,14 +136,17 @@ export function ClientPage({ id }: { id: number }) {
   </div>
 }
 
-const PERMS: [keyof Pick<Account, 'editDeadlines' | 'editPriorities' | 'editNotes'>, string, string][] = [
+const PERMS: [keyof Pick<Account, 'viewAll' | 'editDeadlines' | 'editPriorities' | 'editNotes'>, string, string][] = [
+  ['viewAll', 'Can see all tasks and clients', 'Read-only for tasks that aren’t theirs'],
   ['editDeadlines', 'Can change deadlines', 'On their own tasks, including dragging them on the calendar'],
-  ['editPriorities', 'Can change priority', 'On their own tasks'], ['editNotes', 'Can edit notes', 'On their own tasks'],
+  ['editPriorities', 'Can change priority', 'On their own tasks'],
+  ['editNotes', 'Can edit notes', 'On their own tasks, and on every task they can see when they can see all tasks'],
 ]
 function PersonForm({ person }: { person?: Account }) {
   const ws = useWS(), ui = useUI()
   const [d, setD] = useState({ name: person?.name ?? '', email: person?.email ?? '', role: person?.role ?? 'EMPLOYEE' as Role, password: '',
-    editDeadlines: person?.editDeadlines ?? false, editPriorities: person?.editPriorities ?? false, editNotes: person?.editNotes ?? false })
+    editDeadlines: person?.editDeadlines ?? false, editPriorities: person?.editPriorities ?? false, editNotes: person?.editNotes ?? false,
+    viewAll: person?.viewAll ?? false })
   const [err, setErr] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false)
   const save = async () => {
     const x: Record<string, string> = {}
@@ -155,7 +158,7 @@ function PersonForm({ person }: { person?: Account }) {
     if (Object.keys(x).length) return
     setBusy(true)
     try {
-      const perms = { editDeadlines: d.editDeadlines, editPriorities: d.editPriorities, editNotes: d.editNotes }
+      const perms = { editDeadlines: d.editDeadlines, editPriorities: d.editPriorities, editNotes: d.editNotes, viewAll: d.viewAll }
       const saved = await api<Account>(person ? '/employees/' + person.id : '/employees', { method: person ? 'PUT' : 'POST', body: JSON.stringify(person
         ? { name: d.name.trim(), email: d.email.trim(), role: d.role, active: person.active, ...perms } : { name: d.name.trim(), email: d.email.trim(), role: d.role, password: d.password, ...perms }) })
       ws.setTeam(all => person ? all.map(p => p.id === saved.id ? saved : p) : [...all, saved].sort((a, b) => a.name.localeCompare(b.name)))
@@ -204,7 +207,7 @@ function usePersonActions() {
     text: `${p.name} can no longer sign in.${(() => { const n = count(ws.tasks.filter(t => t.assignees.some(a => a.id === p.id)), ws.today).open; return n ? ` Their ${pl(n, 'open task')} stay assigned until you move them.` : '' })()} You can activate the account again at any time.`,
   })
   const menu = (e: React.MouseEvent, p: Account) => pk.menu(e, [{ icon: 'user', name: 'View workload', run: () => ws.go('person-' + p.id) },
-    p.active && p.role === 'EMPLOYEE' && { icon: 'plus', name: 'Assign a task', run: () => ws.newTask({ assigneeIds: [p.id] }) },
+    p.active && p.role !== 'ADMIN' && { icon: 'plus', name: 'Assign a task', run: () => ws.newTask({ assigneeIds: [p.id] }) },
     ws.admin && '-', ws.admin && { icon: 'pencil', name: 'Edit and change role', run: () => ui.modal(<PersonForm person={p} />) },
     ws.admin && { icon: 'key-round', name: 'Reset password', run: () => ui.modal(<ResetPassword person={p} />) },
     ws.admin && { icon: 'power', name: p.active ? 'Deactivate' : 'Activate', danger: p.active, run: () => toggle(p) }])

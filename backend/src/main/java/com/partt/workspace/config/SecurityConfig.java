@@ -58,6 +58,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/drive/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/employees").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers("/api/employees", "/api/employees/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/clients").authenticated()
                         .requestMatchers("/api/clients", "/api/clients/**", "/api/tasks/import").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/tasks").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.PUT, "/api/tasks/*").hasAnyRole("ADMIN", "MANAGER")

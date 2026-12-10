@@ -82,7 +82,7 @@ export function TaskPanel({ id }: { id: number }) {
   const ed = ws.canEdit(t), save = (changes: Partial<TaskInput>, msg?: string) => void ws.update(t, changes, { msg })
   const list = full ? log ?? [] : (log ?? []).slice(0, 5)
   return <Layer kind="drawer" title={t.title} onClose={close} head={<>
-    <span className="crumb">{ws.manager && t.clientId ? <a href={'#client-' + t.clientId}>{clientName(t)}</a> : clientName(t)}</span><span className="sp" />
+    <span className="crumb">{ws.seeAll && t.clientId ? <a href={'#client-' + t.clientId}>{clientName(t)}</a> : clientName(t)}</span><span className="sp" />
     {open_(t) && ws.canStatus(t) && <Btn sm k="pri" icon="check" onClick={() => void ws.setStatus(t, 'DONE')}>Mark as done</Btn>}
     {ed && <IBtn icon="ellipsis" label="More actions" onClick={e => pick.menu(e, [{ icon: 'pencil', name: 'Edit task', run: () => ws.editTask(t) },
       { icon: 'copy', name: 'Duplicate', run: () => void acts.duplicate(t) }, '-', { icon: 'trash-2', name: 'Delete', danger: true, run: () => acts.askDelete([t.id]) }])} />}</>}>

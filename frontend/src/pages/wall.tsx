@@ -25,7 +25,7 @@ export function Wall() {
   const u = Math.min(innerWidth / 100, innerHeight / 56.25), per = phone() ? 99 : Math.max(3, Math.min(12, Math.floor((innerHeight - 37.4 * u) / (4.65 * u))))
   const ts = ws.tasks, o = ts.filter(open_).sort(byUrg), q = o.filter(t => t.deadline != null && left(t, ws.today)! <= 7)
   const pages = Math.max(1, Math.ceil(q.length / per)), pg = tick % pages, v = q.slice(pg * per, pg * per + per), k = count(ts, ws.today)
-  const people: Person[] = ws.manager ? ws.team.filter(p => p.active && p.role === 'EMPLOYEE')
+  const people: Person[] = ws.manager ? ws.assignable
     : [...new Map(ts.flatMap(t => t.assignees).map(p => [p.id, p])).values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8)
   const names = (w: Person[]) => w.length && ws.manager && w.length === people.length && w.length > 2 ? 'Entire team' : w.length > 3 ? `${w[0].name} and ${w.length - 1} others` : w.map(p => p.name).join(', ') || 'Unassigned'
   const when = (t: Task) => { const d = left(t, ws.today)!; return d < 0 ? [pl(-d, 'day'), 'Overdue'] : d === 0 ? ['Today', 'Due'] : d === 1 ? ['Tomorrow', fmtDay(t.deadline!)] : [fmtDay(t.deadline!), `${d} days left`] }
