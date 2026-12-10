@@ -250,6 +250,8 @@ async function createMoveTask(page: Page) {
 }
 
 async function dragTo(page: Page, handle: Locator, target: Locator) {
+  // Drags are locked while the previous drop is still saving.
+  await expect(page.locator('button.grip:disabled')).toHaveCount(0)
   await handle.scrollIntoViewIfNeeded()
   const from = (await handle.boundingBox())!
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
@@ -293,8 +295,12 @@ test('a manager moves a task by mouse and keyboard between calendar dates and bo
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Board', exact: true }).click()
     await dragTo(page, card('TODO'), zone('WAITING'))
     await expect(card('WAITING')).toBeVisible()
-    await zone('WAITING').getByRole('button', { name: 'Move ' + task.title, exact: true }).focus()
+    const handle = zone('WAITING').getByRole('button', { name: 'Move ' + task.title, exact: true })
+    await expect(handle).toBeEnabled()
+    await handle.focus()
+    await expect(handle).toBeFocused()
     await page.keyboard.press('Space')
+    await expect(page.locator('.drag-preview')).toBeVisible()
     await page.keyboard.press('ArrowRight')
     await expect(zone('DONE')).toHaveClass(/\bover\b/)
     await page.keyboard.press('Space')
