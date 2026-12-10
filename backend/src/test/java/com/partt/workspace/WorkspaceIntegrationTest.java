@@ -135,6 +135,11 @@ class WorkspaceIntegrationTest {
             long file = body(finish).path("attachment").path("id").asLong();
             http.perform(request(post(path + "/uploads/" + upload + "/resume"), olivia))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.attachment.id").value(file));
+            http.perform(get("/api/attachments").session(olivia.session)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.id == " + file + ")].uploadedBy").value("Olivia Chen"))
+                    .andExpect(jsonPath("$[?(@.id == " + file + ")].taskId").value((int) task));
+            http.perform(get("/api/attachments").session(outsider.session))
+                    .andExpect(jsonPath("$[?(@.id == " + file + ")]").isEmpty());
             http.perform(get(path + "/attachments/" + file).session(outsider.session)).andExpect(status().isNotFound());
             http.perform(get(path + "/attachments/" + file).session(admin.session)).andExpect(status().isOk()).andExpect(content().bytes(content));
             http.perform(get(path + "/attachments/" + file).header("Range", "bytes=2-4").session(olivia.session))

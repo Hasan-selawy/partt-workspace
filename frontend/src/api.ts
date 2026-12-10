@@ -44,7 +44,8 @@ export async function login(email: string, password: string) {
   try {
     await api('/login', { method: 'POST', body: new URLSearchParams({ email, password }) })
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) throw new Error('Email or password is incorrect.')
+    if (error instanceof ApiError && error.status === 401) throw new Error('The email or password is incorrect. Check both and try again.')
+    if (error instanceof ApiError && error.status === 429) throw new Error('Too many sign-in attempts. Wait 10 minutes, then try again.')
     throw error
   }
   return getSession()

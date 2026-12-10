@@ -4,6 +4,7 @@ import com.partt.workspace.accounts.AccountService;
 import com.partt.workspace.accounts.AccountService.SessionUser;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.info.Info;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.*;
@@ -38,6 +39,8 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain security(HttpSecurity http, AccountService accounts, Clock clock) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
+                        // Let sendError statuses such as 429 reach the client instead of becoming 401 on /error.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/session", "/api/health").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").hasRole("ADMIN")
                         .requestMatchers("/api/drive/**").hasRole("ADMIN")

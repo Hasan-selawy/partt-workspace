@@ -18,6 +18,8 @@ Use GET `/api/health` for a database-backed health check. Protected tasks return
 3. After an interruption, POST `/api/tasks/{taskId}/uploads/{uploadId}/resume` and continue at the returned offset. If the session expired, start a new upload. After completion, the response includes attachment metadata.
 4. GET `/api/tasks/{taskId}/attachments/{id}` to download. Add `?preview=true` for supported inline types. Send a single HTTP range for partial content.
 
+GET `/api/attachments` lists every attachment on tasks the caller can see, newest first. Each item includes `taskId`, `uploadedBy`, and `createdAt`. Attachments uploaded before this field existed report `uploadedBy` as `null`.
+
 The browser app runs on the same origin as these endpoints, and uploads remain associated with their initiating account.
 
 ## Team calendar

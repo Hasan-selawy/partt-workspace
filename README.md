@@ -1,6 +1,6 @@
 # PARTT Workspace
 
-An internal task, client, and file workspace for a marketing agency. PARTT runs a React and TypeScript frontend with Vite, Tailwind CSS, and shadcn/ui components, and a modular Java 21 and Spring Boot backend with PostgreSQL. Flyway applies migrations at startup.
+An internal task, client, and file workspace for a marketing agency. PARTT runs a React and TypeScript frontend built with Vite on the PARTT design system in `frontend/src/design.css`, and a modular Java 21 and Spring Boot backend with PostgreSQL. Flyway applies migrations at startup.
 
 ## Start locally
 
@@ -11,7 +11,7 @@ cp .env.example .env
 docker compose up --build -d --wait
 ```
 
-Open [PARTT Workspace on port 3000](http://localhost:3000). The demo database loads clients, employees, a manager, an admin, and tasks with deadlines relative to the Amman business date. The login screen provides buttons for each demo role. Demo attachments use a private local volume and need no credentials.
+Open [PARTT Workspace on port 3000](http://localhost:3000). The demo database loads clients, employees, a manager, an admin, and tasks with deadlines relative to the Amman business date. The sign-in page lists one demo account for each role. Choose one to fill in the form, then select **Sign in**. Demo attachments use a private local volume and need no credentials.
 
 ```sh
 docker compose ps
@@ -44,11 +44,14 @@ Each assigned employee sees the same task and status. Deactivation revokes sign-
 
 ## Find work, schedule an event, or grant access
 
-- In **All tasks**, **Kanban board**, or **Clients**, select a **Person**, a **Project**, or both. Projects use the client names from the imported spreadsheet. Shared tasks appear once for each matching search. In the client directory, **View client tasks** carries the person filter into the task table.
-- On the **Kanban board**, drag a task into a status column to move it for all assignees. In **Calendar**, drag a task to a day to change its deadline, or to **No deadline** to unschedule it. Calendar moves use the employee’s deadline permission. You can also open the task to pick any date.
-- On touchscreens, hold the grip briefly and drag. With a keyboard, focus the **Move** grip, press **Space**, use the arrow keys to choose a destination, and press **Space** to drop or **Escape** to cancel.
+- Managers start on **Dashboard**, which shows the deadline strip, what needs attention, team workload, and client progress. Employees start on **My tasks**, which suggests the task to start with. Press **Ctrl K** or **/** to search tasks, clients, people, and files, and **C** to create a task.
+- In **All tasks**, **Board**, or **Calendar**, combine the **Client**, **Employee**, **Status**, **Priority**, and **Deadline** filters. In **All tasks**, group rows, switch between active and completed work, or select rows to change status, priority, deadline, or assignees together. Each client page has its own overview, tasks, board, files, and team.
+- On the **Board**, drag a card into a status column to move it for all assignees. In **Calendar**, drag a task to a day to change its deadline, or to **No deadline** to unschedule it. Calendar moves use the employee’s deadline permission. Organizers can drag their events to another day.
+- On touchscreens, hold a card briefly and drag. With a keyboard, press **Tab** to reach the hidden **Move** handle on a card, press **Space**, use the arrow keys to choose a destination, and press **Space** to drop or **Escape** to cancel.
 - Open **Calendar**, select a date, and choose **New event**. Set the type, start and end, and optional location and notes. Everyone signed in can see the entry. The organizer and administrators can edit or delete it. Times use Amman time, including when someone opens the workspace abroad.
-- As an administrator, open **Team**, choose **Edit** beside an employee, and select permissions under **Permissions on assigned tasks**. Deadline, priority, and notes editing are independent. Save the account to apply changes immediately to future edits, including in existing sessions. Employees can reopen a task to see the updated controls. Task activity records who made each change.
+- **Files** lists every attachment you can see in one folder per client and one per task. Images, video, and PDFs open in a preview.
+- As an administrator, open **Team**, open the actions menu beside an employee, choose **Edit and change role**, and turn on **Can change deadlines**, **Can change priority**, or **Can edit notes**. Each right is independent and applies to future edits, including in existing sessions. Task activity records who made each change.
+- **Settings → Appearance** switches light, dark, or device theme, the sidebar color, and the collapsed sidebar for this browser.
 
 ## Develop without application containers
 
@@ -92,13 +95,21 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Playwright expects a running demo workspace at `http://localhost:3000`. Use `PLAYWRIGHT_BASE_URL` for another URL or `PLAYWRIGHT_CHROMIUM_EXECUTABLE` for a compatible system browser. GitHub Actions runs the Java, TypeScript, Vite, and browser suites on the PR.
+Playwright expects a running demo workspace at `http://localhost:3000`. Use `PLAYWRIGHT_BASE_URL` for another URL or `PLAYWRIGHT_CHROMIUM_EXECUTABLE` for a compatible system browser. GitHub Actions runs the Java, TypeScript, Vite, and browser suites on every push and pull request.
 
 ## Import a Google Sheets CSV
 
-Export the sheet as UTF-8 CSV with `Deadline,Project,Task,Owner,Status,Notes,Days left` headers. Create the named clients and active employee accounts first. Match clients by project name. Match owners by name or email, separate multiple owners with `+`, or use `Entire team`. Leave deadline or owner blank when applicable. Dates accept ISO `YYYY-MM-DD` and US `M/D/YYYY`.
+In Google Sheets choose **File → Download → Comma separated values**. Then open **Settings → Import tasks** as a manager or administrator and follow the seven steps.
 
-In **All tasks → Import CSV**, choose a file and select **Preview CSV**. The preview identifies unknown clients or owners, invalid dates and statuses, and duplicates by title, client, and deadline. Download a CSV error report or import the valid rows. The importer derives deadline buckets from the deadline and ignores the source `Days left` column. Each file may contain up to 1,000 rows and 2 MB.
+1. Upload the CSV, or choose **Use a sample sheet** to try the flow.
+2. Preview the first rows.
+3. Match each column to Task, Client or project, Assigned to, Deadline, Status, or Notes. Common header names are matched automatically.
+4. Match each person to an active employee or leave them unassigned, and match each client to an existing client, a new client, or no client. Several owners in one cell can be separated by commas, `&`, `+`, or `and`.
+5. Check every row. The server flags duplicates by title, client, and deadline. Dates accept `DD/MM/YYYY`, `YYYY-MM-DD`, and `12 Dec 2026`. A row without a task name is skipped, and an unreadable date imports without a deadline.
+6. Confirm. New clients are created first, then the selected rows are imported.
+7. Review the result.
+
+Nothing changes before the confirmation step. Each file may contain up to 1,000 rows and 2 MB. The server endpoint still accepts a CSV with `Deadline,Project,Task,Owner,Status,Notes,Days left` headers for scripted imports.
 
 ## API documentation
 
@@ -108,7 +119,7 @@ Sign in as an administrator and open [Swagger UI](http://localhost:3000/swagger-
 
 Deploy a single backend replica behind the frontend proxy and a TLS-terminating internal ingress. Keep PostgreSQL and the backend on the private Compose network. Limit ingress to your organization and keep the port bound to loopback when the HTTPS proxy runs on the same host.
 
-1. Start with a fresh database and set `PARTT_PROFILE=production`, `PARTT_DEMO=false`, `COOKIE_SECURE=true`, and `STORAGE_PROVIDER=drive`.
+1. On the server, copy `.env.production.example` to `.env`. It sets `PARTT_PROFILE=production`, `PARTT_DEMO=false`, `COOKIE_SECURE=true`, and `STORAGE_PROVIDER=drive`. Start with a fresh database.
 2. Set a strong `POSTGRES_PASSWORD` and supply `PARTT_ADMIN_EMAIL` and a unique `PARTT_ADMIN_PASSWORD` for the first boot. The password must be at least 12 characters and at most 72 UTF-8 bytes. Move credentials into your secret manager and have the administrator change the initial password. Remove bootstrap values after initialization.
 3. Set the Drive OAuth values and a 32-byte encryption key using the [Google Drive setup guide](docs/google-drive.md).
 4. Run `docker compose up --build -d --wait`. Check service health and sign in through the public HTTPS hostname. Complete Google authorization in the app. Verify uploads, downloads, and deletion using a test task.
@@ -137,6 +148,6 @@ For an actual cutover, stop application writes, deploy against the restored data
 
 ## Wall display
 
-Choose **Dashboard → Wall display** or bookmark `/#wall` after signing in. Use the fullscreen control on a connected TV. The display uses the current account’s authorized tasks, refreshes once a minute, and shows the Amman time and last successful update. Select a metric to change the deadline queue. Use the arrows for additional tasks. Use the sun or moon control to switch between light and dark themes.
+Choose **Dashboard → Wall display**, or **Wall display** in the account menu, or bookmark `/#wall` after signing in. The layout scales to the screen. It shows open, urgent, overdue, and due-today counts, deadlines for the next seven days, client progress, and each person’s workload. Deadlines page automatically every 10 seconds. The display uses the current account’s authorized tasks and refreshes once a minute. If a refresh fails, it says so and keeps the last update. Move the mouse to show the controls for full screen, hiding client names, light or dark theme, and closing.
 
-The logo, brand mark, and typography are sourced from the PARTT agency website. Font licenses are included in `frontend/public/brand`.
+The logo, brand mark, and typography are sourced from the PARTT agency website. Poppins, Bebas Neue, and IBM Plex Sans Arabic are bundled through Fontsource under the SIL Open Font License.

@@ -4,6 +4,7 @@ import com.partt.workspace.accounts.AccountService.Account;
 import com.partt.workspace.tasks.TaskService;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,7 +47,13 @@ class AttachmentService {
         if (active == null) throw new IllegalArgumentException("STORAGE_PROVIDER must be mock or drive.");
     }
 
-    record Attachment(long id, String name, long sizeBytes, String mimeType) {}
+    private static final String ATTACHMENT = """
+            SELECT f.id, f.task_id, f.name, f.size_bytes, f.mime_type, u.name AS uploaded_by, f.created_at
+            FROM attachments f LEFT JOIN accounts u ON u.id = f.uploaded_by
+            """;
+
+    record Attachment(long id, long taskId, String name, long sizeBytes, String mimeType, String uploadedBy,
+                      OffsetDateTime createdAt) {}
     record Blob(String provider, String storageKey) {}
     record StoredFile(String name, String provider, String storageKey, long sizeBytes, String mimeType) {}
     record Upload(UUID id, long received, Attachment attachment) {}
@@ -56,9 +63,21 @@ class AttachmentService {
     List<Attachment> list(long taskId, Account account) {
         return transactions.execute(transaction -> {
             tasks.requireVisible(taskId, account, true);
-            return db.sql("SELECT id, name, size_bytes, mime_type FROM attachments WHERE task_id = :task ORDER BY id")
+            return db.sql(ATTACHMENT + " WHERE f.task_id = :task ORDER BY f.id")
                     .param("task", taskId).query(Attachment.class).list();
         });
+    }
+
+    List<Attachment> visible(Account account) {
+        return db.sql(ATTACHMENT + """
+                WHERE :manager OR EXISTS (SELECT 1 FROM assignments a WHERE a.task_id = f.task_id AND a.account_id = :account)
+                ORDER BY f.created_at DESC, f.id DESC
+                """).param("manager", account.managesTasks()).param("account", account.id())
+                .query(Attachment.class).list();
+    }
+
+    private Attachment attachment(long id) {
+        return db.sql(ATTACHMENT + " WHERE f.id = :id").param("id", id).query(Attachment.class).single();
     }
 
     Upload start(long taskId, Account account, String filename, String mimeType, long size) {
@@ -97,8 +116,7 @@ class AttachmentService {
                     """).param("id", id).param("task", taskId).param("account", account.id()).query(Pending.class)
                     .optional().orElseThrow(AttachmentService::notFound);
             if (pending.attachmentId() != null) {
-                return new Upload(id, pending.sizeBytes(), new Attachment(pending.attachmentId(), pending.name(),
-                        pending.sizeBytes(), pending.mimeType()));
+                return new Upload(id, pending.sizeBytes(), attachment(pending.attachmentId()));
             }
             try {
                 var provider = provider(pending.provider());
@@ -110,12 +128,12 @@ class AttachmentService {
                 }
                 Attachment attachment = null;
                 if (result.complete()) {
-                    attachment = db.sql("""
-                            INSERT INTO attachments (task_id, name, size_bytes, mime_type, provider, storage_key)
-                            VALUES (:task, :name, :size, :mime, :provider, :key) RETURNING id, name, size_bytes, mime_type
+                    attachment = attachment(db.sql("""
+                            INSERT INTO attachments (task_id, name, size_bytes, mime_type, provider, storage_key, uploaded_by)
+                            VALUES (:task, :name, :size, :mime, :provider, :key, :account) RETURNING id
                             """).param("task", taskId).param("name", pending.name()).param("size", pending.sizeBytes())
                             .param("mime", pending.mimeType()).param("provider", pending.provider())
-                            .param("key", pending.storageKey()).query(Attachment.class).single();
+                            .param("key", pending.storageKey()).param("account", account.id()).query(Long.class).single());
                     tasks.activity(taskId, account, "ATTACHMENT_ADDED", pending.name());
                 }
                 db.sql("UPDATE file_uploads SET received = :received, attachment_id = :attachment, touched_at = now() WHERE id = :id")

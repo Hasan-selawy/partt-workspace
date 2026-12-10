@@ -11,9 +11,14 @@ export type Task = {
   createdBy: number; creatorName: string; createdAt: string; updatedAt: string; completedAt: string | null
 }
 export type TaskInput = Pick<Task, 'title' | 'description' | 'notes' | 'clientId' | 'deadline' | 'priority' | 'status'> & { assigneeIds: number[] }
-export type Attachment = { id: number; name: string; sizeBytes: number; mimeType: string }
+export type Attachment = { id: number; taskId: number; name: string; sizeBytes: number; mimeType: string; uploadedBy: string | null; createdAt: string }
 export type Activity = { id: number; event: string; detail: string; actor: string; occurredAt: string }
 export type Progress = { id: number; name: string; total: number; completed: number }
 export type Metric = 'total' | 'open' | 'completed' | 'overdue' | 'today' | 'tomorrow' | 'upcoming' | 'urgent' | 'noDeadline' | 'unassigned'
 export type Dashboard = { businessDate: string; counts: Record<Metric, number>; workload: Progress[]; clients: Progress[] }
 export type DriveStatus = { provider: string; configured: boolean; connected: boolean; rootFolderId: string | null }
+export type EventKind = 'MEETING' | 'EVENT' | 'REMINDER' | 'OTHER'
+export type CalendarEvent = {
+  id: number; creatorId: number; creatorName: string; version: number; title: string; kind: EventKind
+  startsAt: string; endsAt: string; location: string; notes: string
+}
