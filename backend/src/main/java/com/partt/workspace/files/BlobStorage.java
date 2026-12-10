@@ -5,7 +5,8 @@ import java.io.InputStream;
 import java.util.UUID;
 
 interface BlobStorage {
-    record Destination(UUID uploadId, long taskId, Long clientId, String clientName, String name, String mime, long size) {}
+    /** folderId, when present, is the workspace folder that receives the file; otherwise the legacy task folder is used. */
+    record Destination(UUID uploadId, Long taskId, Long clientId, String clientName, String folderId, String name, String mime, long size) {}
     record Location(String locator, String key) {}
     record Transfer(long received, boolean complete) {}
 

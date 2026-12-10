@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, message } from '../api'
-import { Browser } from '../files'
+import { ClientFiles } from '../files'
 import { useWS } from '../state'
 import { byUrg, count, cx, left, loadWord, open_, rName, ROLES } from '../lib/model'
 import { fmtDay, pl } from '../lib/time'
@@ -110,9 +110,9 @@ export function ClientPage({ id }: { id: number }) {
   const ws = useWS(), stats = useClientStats(), acts = useClientActions(), [tab, setTab] = useState('overview')
   const c = ws.clientRecords.find(x => x.id === id)
   if (!c) return <div className="page"><Empty title="Client not found" text="It may have been removed."><Btn onClick={() => ws.go('clients')}>Back to clients</Btn></Empty></div>
-  const { ts, k, team } = stats(c), o = ts.filter(open_).sort(byUrg), files = ws.files.filter(f => ts.some(t => t.id === f.taskId))
+  const { ts, k, team } = stats(c), o = ts.filter(open_).sort(byUrg)
   const contact = [c.contact, c.email].filter(Boolean).join(', ')
-  const tabs: [string, string, number?][] = [['overview', 'Overview'], ['tasks', 'Tasks', k.open], ['board', 'Board'], ['files', 'Files', files.length], ['team', 'Team']]
+  const tabs: [string, string, number?][] = [['overview', 'Overview'], ['tasks', 'Tasks', k.open], ['board', 'Board'], ['files', 'Files'], ['team', 'Team']]
   const pct = k.all ? k.done / k.all * 100 : 0
   return <div className={cx('page', tab === 'board' && 'wide')}><div className="hd"><div><h1>{c.name}</h1>
     <p className="hint">{contact ? 'Contact: ' + contact : 'No contact details yet'}{c.archived ? '. This client is archived.' : ''}</p></div>
@@ -127,7 +127,7 @@ export function ClientPage({ id }: { id: number }) {
           {o.some(t => t.deadline == null) && <section className="sec"><div className="sech"><h2>No deadline</h2></div><div className="rows">{o.filter(t => t.deadline == null).map(t => <Row key={t.id} t={t} noClient />)}</div></section>}</>}</>}
     {tab === 'tasks' && <TaskList base={ts} fkey={`client-${id}-t`} hideClient />}
     {tab === 'board' && <Board base={ts} fkey={`client-${id}-b`} keys={['who', 'pri']} ctx={{ clientId: id }} />}
-    {tab === 'files' && (ts.length ? <Browser files={files} tasks={ts} rootName={c.name} level0={c.name} /> : <Empty title="No files yet" text="Files attached to this client’s tasks appear here." />)}
+    {tab === 'files' && <ClientFiles clientId={id} />}
     {tab === 'team' && (team.length ? <div className="tl big">{team.map(p => {
       const w = ts.filter(t => t.assignees.some(a => a.id === p.id)), x = count(w, ws.today)
       return <a className="tlr" key={p.id} href={'#person-' + p.id}><Av p={p} s={36} /><div className="tln"><b>{p.name}</b><small>{pl(x.open, 'active task')}</small></div>

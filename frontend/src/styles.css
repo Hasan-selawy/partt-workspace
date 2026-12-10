@@ -29,3 +29,9 @@
 .crumbs>.ic{gap:6px}
 a.btn{text-decoration:none}
 .fl li>.fi:only-child{padding:4px 0}
+.saveto{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:13px;color:var(--ink2)}
+.saveto b{color:var(--ink);font-weight:500}
+.flib{border-radius:var(--r);outline:2px dashed transparent;outline-offset:6px;transition:outline-color .15s,background .15s}
+.flib.over{outline-color:var(--blue);background:var(--blueb)}
+.libdrop{display:flex;align-items:center;gap:6px;margin-top:14px}
+.rootf{align-items:end;margin-top:16px}

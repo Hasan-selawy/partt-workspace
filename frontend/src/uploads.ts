@@ -3,7 +3,7 @@ import { api, ApiError, message } from './api'
 import type { Attachment } from './types'
 
 export type Up = {
-  id: number; file: File; taskId: number; name: string; size: number; received: number
+  id: number; file: File; taskId: number | null; folderId: string | null; name: string; size: number; received: number
   state: 'up' | 'wait' | 'fail' | 'done'; why: string; rate: number; resumed: boolean; tries: number
 }
 type Session = { id: string; received: number; attachment: Attachment | null }
@@ -13,7 +13,7 @@ let version = 0
 let running = false
 let seq = 0
 const subs = new Set<() => void>()
-const finished = new Set<(file: Attachment) => void>()
+const finished = new Set<(file: Attachment, folderId: string | null) => void>()
 const ping = () => { version++; list = [...list]; subs.forEach(f => f()) }
 
 export const uploads = () => list
@@ -21,9 +21,10 @@ export function useUploads() {
   useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, () => version)
   return list
 }
-export function onUploaded(f: (file: Attachment) => void) { finished.add(f); return () => { finished.delete(f) } }
-export function addUploads(files: File[], taskId: number) {
-  for (const file of files) list.push({ id: ++seq, file, taskId, name: file.name, size: file.size, received: 0, state: 'up', why: '', rate: 0, resumed: false, tries: 0 })
+export function onUploaded(f: (file: Attachment, folderId: string | null) => void) { finished.add(f); return () => { finished.delete(f) } }
+/** Uploads to a task, a workspace folder, or both. A task upload without a folder goes to the client's current month. */
+export function addUploads(files: File[], taskId: number | null, folderId: string | null = null) {
+  for (const file of files) list.push({ id: ++seq, file, taskId, folderId, name: file.name, size: file.size, received: 0, state: 'up', why: '', rate: 0, resumed: false, tries: 0 })
   ping()
   void run()
 }
@@ -47,8 +48,8 @@ async function run() {
 }
 
 async function send(u: Up) {
-  const endpoint = `/tasks/${u.taskId}/uploads`
-  const stored = `partt-upload:${u.taskId}:${u.name}:${u.size}:${u.file.lastModified}`
+  const endpoint = u.taskId != null ? `/tasks/${u.taskId}/uploads` : '/library/uploads'
+  const stored = `partt-upload:${u.taskId ?? ''}:${u.folderId ?? ''}:${u.name}:${u.size}:${u.file.lastModified}`
   try {
     let session: Session | undefined
     const saved = localStorage.getItem(stored)
@@ -62,7 +63,7 @@ async function send(u: Up) {
       }
     }
     if (!session) {
-      session = await api<Session>(endpoint, { method: 'POST', body: JSON.stringify({ name: u.name, mimeType: u.file.type, sizeBytes: u.size }) })
+      session = await api<Session>(endpoint, { method: 'POST', body: JSON.stringify({ name: u.name, mimeType: u.file.type, sizeBytes: u.size, folderId: u.folderId }) })
       localStorage.setItem(stored, session.id)
     }
     while (!session.attachment) {
@@ -85,7 +86,7 @@ async function send(u: Up) {
     u.received = u.size
     u.state = 'done'
     const file = session.attachment
-    finished.forEach(f => f(file))
+    finished.forEach(f => f(file, u.folderId))
     ping()
   } catch (error) {
     if (!list.includes(u) || u.state !== 'up') return

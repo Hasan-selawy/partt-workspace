@@ -29,6 +29,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -150,6 +152,84 @@ class WorkspaceIntegrationTest {
         } finally {
             http.perform(request(delete(path), admin)).andExpect(status().isNoContent());
         }
+    }
+
+    @Test
+    void workspaceFoldersFollowTheAgencyStructureAndAreSharedWithTheTeam() throws Exception {
+        var admin = login("admin@partt.test", PASSWORD);
+        var olivia = login("olivia@partt.test", PASSWORD);
+        var daniel = login("daniel@partt.test", PASSWORD);
+        String existing = folderId(http.perform(request(post("/api/library/folders"), admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"parentId\":\"root\",\"name\":\"08 - Corniche\"}")).andExpect(status().isCreated()).andReturn());
+        long cornich = createClient(admin, "Cornich");
+        long fresh = createClient(admin, "Fresh Brand");
+
+        String client = folderId(http.perform(get("/api/library/clients/" + cornich).session(olivia.session)).andExpect(status().isOk()).andReturn());
+        assertThat(client).isEqualTo(existing);
+        http.perform(get("/api/library/folders/" + client).session(olivia.session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.path[*].name", contains("PARTT Workspace", "08 - Corniche")))
+                .andExpect(jsonPath("$.entries[*].name", contains("01 - Brand Identity", "02 - Client Information & Briefs",
+                        "03 - Website & E-commerce", "04 - Permanent Assets", "05 - Monthly Work")));
+        http.perform(get("/api/library/clients/" + fresh).session(admin.session)).andExpect(status().isOk());
+        http.perform(get("/api/library/folders/root").session(daniel.session))
+                .andExpect(jsonPath("$.entries[*].name", hasItem("09 - Fresh Brand")));
+
+        String shoot = folderId(http.perform(request(post("/api/library/paths"), olivia).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"clientId\":" + cornich + ",\"segments\":[\"05 - Monthly Work\",\"2026\",\"12 - December\",\"04 - Photography\",\"2026-12-10 - Product Shoot\"]}"))
+                .andExpect(status().isOk()).andReturn());
+        http.perform(get("/api/library/folders/" + shoot).session(olivia.session))
+                .andExpect(jsonPath("$.path[*].name", contains("PARTT Workspace", "08 - Corniche", "05 - Monthly Work", "2026",
+                        "12 - December", "04 - Photography", "2026-12-10 - Product Shoot")))
+                .andExpect(jsonPath("$.entries[*].name", contains("Edited", "RAW")));
+        http.perform(request(post("/api/library/paths"), olivia).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"clientId\":" + cornich + ",\"segments\":[\"05 - Monthly Work\",\"2026\",\"December\"]}")).andExpect(status().isBadRequest());
+
+        byte[] content = "Shoot notes for the client.".getBytes(StandardCharsets.UTF_8);
+        var start = http.perform(request(post("/api/library/uploads"), olivia).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"folderId\":\"" + shoot + "\",\"name\":\"notes.txt\",\"mimeType\":\"text/plain\",\"sizeBytes\":" + content.length + "}"))
+                .andExpect(status().isCreated()).andReturn();
+        String upload = body(start).path("id").asText();
+        http.perform(request(post("/api/library/uploads/" + upload + "/resume"), daniel)).andExpect(status().isNotFound());
+        var finish = http.perform(request(put("/api/library/uploads/" + upload), olivia).contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header("Content-Range", "bytes 0-" + (content.length - 1) + "/" + content.length).content(content))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.attachment.taskId").doesNotExist()).andReturn();
+        assertThat(body(finish).path("attachment").path("id").asLong()).isPositive();
+        var listing = body(http.perform(get("/api/library/folders/" + shoot).session(daniel.session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries[?(@.name == 'notes.txt')].modifiedBy").value("Olivia Chen")).andReturn());
+        String file = null;
+        for (var entry : listing.path("entries")) if (entry.path("name").asText().equals("notes.txt")) file = entry.path("id").asText();
+        http.perform(get("/api/library/files/" + file).session(daniel.session)).andExpect(status().isOk()).andExpect(content().bytes(content));
+        http.perform(get("/api/library/files/" + file).header("Range", "bytes=0-4").session(daniel.session))
+                .andExpect(status().isPartialContent()).andExpect(content().bytes("Shoot".getBytes(StandardCharsets.UTF_8)));
+        http.perform(get("/api/library/files/" + shoot).session(daniel.session)).andExpect(status().isNotFound());
+        http.perform(get("/api/library/folders/not-a-folder").session(daniel.session)).andExpect(status().isNotFound());
+
+        String design = folderId(http.perform(request(post("/api/library/paths"), admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"clientId\":" + cornich + ",\"segments\":[\"05 - Monthly Work\",\"2026\",\"12 - December\",\"03 - Graphic Design\"]}"))
+                .andReturn());
+        var task = json.createObjectNode().put("title", "Corniche posts").put("description", "").put("notes", "").put("clientId", cornich)
+                .put("priority", "NORMAL").put("status", "TODO");
+        task.putArray("assigneeIds").add(accountId(olivia.email));
+        long taskId = body(http.perform(request(post("/api/tasks"), admin).contentType(MediaType.APPLICATION_JSON).content(task.toString()))
+                .andExpect(status().isCreated()).andReturn()).path("id").asLong();
+        var taskUpload = body(http.perform(request(post("/api/tasks/" + taskId + "/uploads"), olivia).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"post.txt\",\"mimeType\":\"text/plain\",\"sizeBytes\":4,\"folderId\":\"" + design + "\"}"))
+                .andExpect(status().isCreated()).andReturn()).path("id").asText();
+        http.perform(request(put("/api/tasks/" + taskId + "/uploads/" + taskUpload), olivia).contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header("Content-Range", "bytes 0-3/4").content("post".getBytes(StandardCharsets.UTF_8))).andExpect(status().isOk());
+        http.perform(get("/api/library/folders/" + design).session(daniel.session))
+                .andExpect(jsonPath("$.entries[?(@.name == 'post.txt')].taskTitle").value("Corniche posts"));
+        http.perform(request(delete("/api/tasks/" + taskId), admin)).andExpect(status().isNoContent());
+        var kept = body(http.perform(get("/api/library/folders/" + design).session(daniel.session)).andReturn()).path("entries");
+        assertThat(kept).anySatisfy(entry -> {
+            assertThat(entry.path("name").asText()).isEqualTo("post.txt");
+            assertThat(entry.path("taskId").isNull() || entry.path("taskId").isMissingNode()).isTrue();
+        });
+
+        http.perform(request(delete("/api/library/files/" + file), olivia)).andExpect(status().isForbidden());
+        http.perform(request(delete("/api/library/files/" + file), admin)).andExpect(status().isNoContent());
+        http.perform(get("/api/library/folders/" + shoot).session(daniel.session))
+                .andExpect(jsonPath("$.entries[?(@.name == 'notes.txt')]").isEmpty());
     }
 
     @Test
@@ -306,6 +386,16 @@ class WorkspaceIntegrationTest {
         for (long person : people) assigned.add(person);
         return body(http.perform(request(post("/api/tasks"), auth).contentType(MediaType.APPLICATION_JSON).content(input.toString()))
                 .andExpect(status().isCreated()).andReturn()).path("id").asLong();
+    }
+
+    private long createClient(Auth auth, String name) throws Exception {
+        var input = json.createObjectNode().put("name", name).put("contact", "").put("email", "").put("notes", "").put("color", 1);
+        return body(http.perform(request(post("/api/clients"), auth).contentType(MediaType.APPLICATION_JSON).content(input.toString()))
+                .andExpect(status().is2xxSuccessful()).andReturn()).path("id").asLong();
+    }
+
+    private String folderId(MvcResult result) throws IOException {
+        return body(result).path("id").asText();
     }
 
     private long accountId(String email) {

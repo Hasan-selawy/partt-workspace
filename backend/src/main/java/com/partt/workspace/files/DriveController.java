@@ -40,6 +40,19 @@ class DriveController {
                 .orElseGet(() -> new Status(provider, connection.configured(), false, null));
     }
 
+    record Root(@NotNull @jakarta.validation.constraints.Size(max = 500) String folder) {}
+
+    /** Uses an existing folder, given as a Drive link or ID, as the workspace folder. */
+    @PutMapping("/root")
+    Status root(@Valid @RequestBody Root input) {
+        if (!provider.equals("drive")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select Drive storage on the server.");
+        var link = java.util.regex.Pattern.compile("(?:folders/|[?&]id=)([A-Za-z0-9_-]{10,200})").matcher(input.folder());
+        String id = link.find() ? link.group(1) : input.folder().strip();
+        if (!id.matches("[A-Za-z0-9_-]{10,200}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paste a Google Drive folder link.");
+        connection.useRoot(id);
+        return status();
+    }
+
     @PostMapping("/authorize")
     Map<String, String> authorize(@Valid @RequestBody Target target, HttpSession session, Principal actor) {
         if (!provider.equals("drive")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select Drive storage on the server.");

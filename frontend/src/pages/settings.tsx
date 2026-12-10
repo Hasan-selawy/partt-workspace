@@ -21,8 +21,15 @@ function FormSec({ title, text, children, onSave, busy }: { title: string; text?
 
 function Drive() {
   const ui = useUI(), [st, setSt] = useState<DriveStatus | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  const [parent, setParent] = useState(''), [shared, setShared] = useState('')
+  const [parent, setParent] = useState(''), [shared, setShared] = useState(''), [root, setRoot] = useState(''), [rootErr, setRootErr] = useState('')
   useEffect(() => { api<DriveStatus>('/drive').then(setSt).catch(e => setErr(message(e))) }, [])
+  const useFolder = async () => {
+    if (!root.trim()) { setRootErr('Paste the link of a Google Drive folder'); return }
+    setBusy(true)
+    try { setSt(await api<DriveStatus>('/drive/root', { method: 'PUT', body: JSON.stringify({ folder: root.trim() }) })); setRoot(''); ui.toast('Workspace folder updated') }
+    catch (error) { setRootErr(message(error)) }
+    finally { setBusy(false) }
+  }
   const connect = async () => {
     setBusy(true)
     try { const { url } = await api<{ url: string }>('/drive/authorize', { method: 'POST', body: JSON.stringify({ parent, sharedDrive: shared }) }); location.assign(url) }
@@ -44,8 +51,11 @@ function Drive() {
     <dl className="info"><div><dt>Status</dt><dd>{st.connected || mock ? <span className="acct"><I n="circle-check" s={15} />{st.connected ? 'Connected' : 'Server storage'}</span>
       : <span className="bad ic"><I n="triangle-alert" s={15} />Not connected</span>}</dd></div>
       <div><dt>Storage</dt><dd>{mock ? 'Server storage' : 'Google Drive'}</dd></div>
-      {st.rootFolderId && <div><dt>Root folder</dt><dd className="ic"><I n="folder" s={16} />{st.rootFolderId}</dd></div>}
-      <div><dt>Folders</dt><dd>One folder per client, then one per task</dd></div></dl>
+      {st.rootFolderId && <div><dt>Workspace folder</dt><dd><a className="lnk ic" href={'https://drive.google.com/drive/folders/' + st.rootFolderId} target="_blank" rel="noreferrer"><I n="folder" s={16} />Open in Google Drive</a></dd></div>}
+      <div><dt>Folders</dt><dd>Numbered client folders, then sections, months and categories</dd></div></dl>
+    {st.connected && !mock && <div className="f2 rootf"><Field label="Use an existing folder" id="d-root" err={rootErr} hint="Paste the Google Drive link of the folder that holds the numbered client folders.">
+      <input id="d-root" placeholder="https://drive.google.com/drive/folders/…" value={root} onChange={e => { setRoot(e.target.value); setRootErr('') }} /></Field>
+      <div className="brow"><Btn icon="folder" disabled={busy} onClick={() => void useFolder()}>Use this folder</Btn></div></div>}
   </FormSec>
 }
 

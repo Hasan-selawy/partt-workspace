@@ -214,7 +214,7 @@ export function WorkspaceProvider({ session, onSession, children }: { session: S
       try { await api(`/tasks/${id}`, { method: 'DELETE' }); gone++ } catch (error) { toast(message(error), { bad: true }) }
     }
     setTasks(all => all.filter(t => !ids.includes(t.id)))
-    setFiles(all => all.filter(f => !ids.includes(f.taskId)))
+    setFiles(all => all.filter(f => f.taskId == null || !ids.includes(f.taskId)))
     setOpenId(id => id !== null && ids.includes(id) ? null : id)
     setForm(null)
     if (gone) toast(gone === 1 ? 'Task deleted' : `${gone} tasks deleted`)

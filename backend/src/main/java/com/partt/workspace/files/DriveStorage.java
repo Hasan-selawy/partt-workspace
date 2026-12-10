@@ -41,7 +41,7 @@ class DriveStorage implements BlobStorage {
         require(generated.statusCode(), 200);
         String key = json.readTree(generated.body()).path("ids").path(0).asText();
         if (key.isBlank()) throw new IOException("Drive returned no file ID.");
-        String folder = connection.taskFolder(destination);
+        String folder = destination.folderId() != null ? destination.folderId() : connection.taskFolder(destination);
         byte[] metadata = json.writeValueAsBytes(Map.of("id", key, "name", destination.name(), "parents", List.of(folder)));
         var result = send(request(BASE + "/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id")
                 .header("Content-Type", "application/json; charset=UTF-8")

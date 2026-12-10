@@ -11,7 +11,13 @@ export type Task = {
   createdBy: number; creatorName: string; createdAt: string; updatedAt: string; completedAt: string | null
 }
 export type TaskInput = Pick<Task, 'title' | 'description' | 'notes' | 'clientId' | 'deadline' | 'priority' | 'status'> & { assigneeIds: number[] }
-export type Attachment = { id: number; taskId: number; name: string; sizeBytes: number; mimeType: string; uploadedBy: string | null; createdAt: string }
+export type Attachment = { id: number; taskId: number | null; name: string; sizeBytes: number; mimeType: string; uploadedBy: string | null; createdAt: string }
+export type LibEntry = {
+  id: string; name: string; folder: boolean; mimeType: string; sizeBytes: number | null; modifiedAt: string | null
+  modifiedBy: string | null; link: string | null; taskId: number | null; taskTitle: string | null
+}
+export type Listing = { id: string; name: string; link: string | null; path: { id: string; name: string }[]; entries: LibEntry[] }
+export type Structure = { sections: string[]; monthly: string; months: string[]; categories: string[]; shoots: Record<string, string[]> }
 export type Activity = { id: number; event: string; detail: string; actor: string; occurredAt: string }
 export type Progress = { id: number; name: string; total: number; completed: number }
 export type Metric = 'total' | 'open' | 'completed' | 'overdue' | 'today' | 'tomorrow' | 'upcoming' | 'urgent' | 'noDeadline' | 'unassigned'

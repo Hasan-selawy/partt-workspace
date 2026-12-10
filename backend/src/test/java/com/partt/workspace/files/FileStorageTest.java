@@ -24,7 +24,7 @@ class FileStorageTest {
     @Test
     void mockProviderPersistsPartialOffsetsAndFinishesOnlyOnce() throws Exception {
         var provider = new LocalStorage(files);
-        var destination = new BlobStorage.Destination(UUID.randomUUID(), 1, null, null, "example.txt", "text/plain", 6);
+        var destination = new BlobStorage.Destination(UUID.randomUUID(), 1L, null, null, null, "example.txt", "text/plain", 6);
         var locator = provider.start(destination);
         assertThat(provider.write(locator, 0, 0, 6, new byte[]{1, 2, 3})).isEqualTo(new BlobStorage.Transfer(3, false));
         assertThat(provider.status(locator, 6).received()).isEqualTo(3);

@@ -31,7 +31,7 @@ class DriveStorageTest {
 
     @Test
     void initiatesPrivateSharedDriveUploadsWithGeneratedIds() throws Exception {
-        var destination = new BlobStorage.Destination(UUID.randomUUID(), 9, 2L, "Studio", "design.psd", "image/vnd.adobe.photoshop", 6);
+        var destination = new BlobStorage.Destination(UUID.randomUUID(), 9L, 2L, "Studio", null, "design.psd", "image/vnd.adobe.photoshop", 6);
         when(connection.taskFolder(destination)).thenReturn("test-folder");
         var generated = response(200, "{\"ids\":[\"test-file\"]}", Map.of());
         var started = response(200, null, Map.of("Location", List.of(location.locator())));

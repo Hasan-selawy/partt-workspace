@@ -32,15 +32,17 @@ class AttachmentService {
     private final Map<String, BlobStorage> providers;
     private final BlobStorage active;
     private final DriveSecrets secrets;
+    private final LibraryService library;
     private final long maxSize;
 
-    AttachmentService(JdbcClient db, TaskService tasks, TransactionTemplate transactions, DriveSecrets secrets,
+    AttachmentService(JdbcClient db, TaskService tasks, TransactionTemplate transactions, DriveSecrets secrets, LibraryService library,
                       List<BlobStorage> providers, @Value("${partt.storage.provider}") String provider,
                       @Value("${partt.storage.max-file-bytes}") long maxSize) {
         this.db = db;
         this.tasks = tasks;
         this.transactions = transactions;
         this.secrets = secrets;
+        this.library = library;
         this.providers = providers.stream().collect(Collectors.toMap(BlobStorage::name, Function.identity()));
         this.maxSize = maxSize;
         active = this.providers.get(provider);
@@ -52,13 +54,13 @@ class AttachmentService {
             FROM attachments f LEFT JOIN accounts u ON u.id = f.uploaded_by
             """;
 
-    record Attachment(long id, long taskId, String name, long sizeBytes, String mimeType, String uploadedBy,
+    record Attachment(long id, Long taskId, String name, long sizeBytes, String mimeType, String uploadedBy,
                       OffsetDateTime createdAt) {}
     record Blob(String provider, String storageKey) {}
     record StoredFile(String name, String provider, String storageKey, long sizeBytes, String mimeType) {}
     record Upload(UUID id, long received, Attachment attachment) {}
     record Pending(UUID id, String name, long sizeBytes, String mimeType, String provider,
-                   String encryptedLocation, String storageKey, long received, Long attachmentId) {}
+                   String encryptedLocation, String storageKey, long received, Long attachmentId, String folderId) {}
 
     List<Attachment> list(long taskId, Account account) {
         return transactions.execute(transaction -> {
@@ -70,7 +72,8 @@ class AttachmentService {
 
     List<Attachment> visible(Account account) {
         return db.sql(ATTACHMENT + """
-                WHERE :manager OR EXISTS (SELECT 1 FROM assignments a WHERE a.task_id = f.task_id AND a.account_id = :account)
+                WHERE f.task_id IS NULL OR :manager
+                   OR EXISTS (SELECT 1 FROM assignments a WHERE a.task_id = f.task_id AND a.account_id = :account)
                 ORDER BY f.created_at DESC, f.id DESC
                 """).param("manager", account.managesTasks()).param("account", account.id())
                 .query(Attachment.class).list();
@@ -80,23 +83,31 @@ class AttachmentService {
         return db.sql(ATTACHMENT + " WHERE f.id = :id").param("id", id).query(Attachment.class).single();
     }
 
-    Upload start(long taskId, Account account, String filename, String mimeType, long size) {
-        var task = tasks.get(taskId, account);
+    /**
+     * Starts an upload into a workspace folder. A task upload without a folder goes to the client's current month;
+     * an upload without a task needs a folder.
+     */
+    Upload start(Long taskId, String requestedFolder, Account account, String filename, String mimeType, long size) {
+        var task = taskId == null ? null : tasks.get(taskId, account);
         if (size < 1 || size > maxSize) {
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Choose a nonempty file within the workspace upload limit.");
         }
         String name = FileTypes.name(filename);
         String mime = FileTypes.mime(name, mimeType);
+        String folder = requestedFolder != null ? library.requireFolder(requestedFolder).id()
+                : task == null ? null : task.clientId() != null ? library.currentMonth(task.clientId()) : null;
+        if (task == null && folder == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a folder for the file.");
         UUID id = UUID.randomUUID();
         try {
-            var location = active.start(new BlobStorage.Destination(id, taskId, task.clientId(), task.clientName(), name, mime, size));
+            var location = active.start(new BlobStorage.Destination(id, taskId, task == null ? null : task.clientId(),
+                    task == null ? null : task.clientName(), folder, name, mime, size));
             String locator = active.name().equals("drive") ? secrets.seal(location.locator(), id.toString()) : "";
             return transactions.execute(transaction -> {
-                tasks.requireVisible(taskId, account, true);
+                if (taskId != null) tasks.requireVisible(taskId, account, true);
                 db.sql("""
-                        INSERT INTO file_uploads (id, task_id, account_id, name, mime_type, size_bytes, provider, encrypted_location, storage_key)
-                        VALUES (:id, :task, :account, :name, :mime, :size, :provider, :locator, :key)
-                        """).param("id", id).param("task", taskId).param("account", account.id()).param("name", name)
+                        INSERT INTO file_uploads (id, task_id, folder_id, account_id, name, mime_type, size_bytes, provider, encrypted_location, storage_key)
+                        VALUES (:id, :task, :folder, :account, :name, :mime, :size, :provider, :locator, :key)
+                        """).param("id", id).param("task", taskId).param("folder", folder).param("account", account.id()).param("name", name)
                         .param("mime", mime).param("size", size).param("provider", active.name())
                         .param("locator", locator).param("key", location.key()).update();
                 return new Upload(id, 0, null);
@@ -106,14 +117,14 @@ class AttachmentService {
         }
     }
 
-    Upload transfer(long taskId, UUID id, Account account, String contentRange, InputStream stream) {
-        tasks.requireVisible(taskId, account, false);
+    Upload transfer(Long taskId, UUID id, Account account, String contentRange, InputStream stream) {
+        if (taskId != null) tasks.requireVisible(taskId, account, false);
         return transactions.execute(transaction -> {
-            tasks.requireVisible(taskId, account, true);
+            if (taskId != null) tasks.requireVisible(taskId, account, true);
             var pending = db.sql("""
-                    SELECT id, name, size_bytes, mime_type, provider, encrypted_location, storage_key, received, attachment_id
-                    FROM file_uploads WHERE id = :id AND task_id = :task AND account_id = :account FOR UPDATE
-                    """).param("id", id).param("task", taskId).param("account", account.id()).query(Pending.class)
+                    SELECT id, name, size_bytes, mime_type, provider, encrypted_location, storage_key, received, attachment_id, folder_id
+                    FROM file_uploads WHERE id = :id AND COALESCE(task_id, 0) = :task AND account_id = :account FOR UPDATE
+                    """).param("id", id).param("task", taskId == null ? 0L : taskId).param("account", account.id()).query(Pending.class)
                     .optional().orElseThrow(AttachmentService::notFound);
             if (pending.attachmentId() != null) {
                 return new Upload(id, pending.sizeBytes(), attachment(pending.attachmentId()));
@@ -129,12 +140,12 @@ class AttachmentService {
                 Attachment attachment = null;
                 if (result.complete()) {
                     attachment = attachment(db.sql("""
-                            INSERT INTO attachments (task_id, name, size_bytes, mime_type, provider, storage_key, uploaded_by)
-                            VALUES (:task, :name, :size, :mime, :provider, :key, :account) RETURNING id
-                            """).param("task", taskId).param("name", pending.name()).param("size", pending.sizeBytes())
-                            .param("mime", pending.mimeType()).param("provider", pending.provider())
+                            INSERT INTO attachments (task_id, folder_id, name, size_bytes, mime_type, provider, storage_key, uploaded_by)
+                            VALUES (:task, :folder, :name, :size, :mime, :provider, :key, :account) RETURNING id
+                            """).param("task", taskId).param("folder", pending.folderId()).param("name", pending.name())
+                            .param("size", pending.sizeBytes()).param("mime", pending.mimeType()).param("provider", pending.provider())
                             .param("key", pending.storageKey()).param("account", account.id()).query(Long.class).single());
-                    tasks.activity(taskId, account, "ATTACHMENT_ADDED", pending.name());
+                    if (taskId != null) tasks.activity(taskId, account, "ATTACHMENT_ADDED", pending.name());
                 }
                 db.sql("UPDATE file_uploads SET received = :received, attachment_id = :attachment, touched_at = now() WHERE id = :id")
                         .param("received", result.received()).param("attachment", attachment == null ? null : attachment.id())
@@ -184,6 +195,15 @@ class AttachmentService {
     InputStream open(StoredFile file, long offset, long length) {
         try {
             return provider(file.provider()).open(file.storageKey(), offset, length);
+        } catch (IOException error) {
+            throw storageFailure(error);
+        }
+    }
+
+    /** Streams a file from the active provider's workspace folders, including files added there outside PARTT. */
+    InputStream openFolderFile(String key, long offset, long length) {
+        try {
+            return active.open(key, offset, length);
         } catch (IOException error) {
             throw storageFailure(error);
         }

@@ -116,7 +116,7 @@ function GlobalSearch() {
     ['Clients', ws.manager ? ws.clientRecords.filter(c => has(c.name)).slice(0, 4).map(c => ({ k: 'c' + c.id, icon: <I n="briefcase" />, a: c.name,
       b: pl(ws.tasks.filter(t => t.clientId === c.id && open_(t)).length, 'active task'), run: () => ws.go('client-' + c.id) })) : []],
     ['Employees', ws.manager ? ws.team.filter(p => has(p.name) || has(p.email)).slice(0, 4).map(p => ({ k: 'p' + p.id, icon: <Av p={p} s={24} />, a: p.name, b: rName(p.role), run: () => ws.go('person-' + p.id) })) : []],
-    ['Files', ws.files.filter(f => has(f.name)).slice(0, 5).map(f => ({ k: 'f' + f.id, icon: <Thumb f={f} s={28} />, a: f.name,
+    ['Files', ws.files.filter(f => f.taskId != null && has(f.name)).slice(0, 5).map(f => ({ k: 'f' + f.id, icon: <Thumb f={f} s={28} />, a: f.name,
       b: `${fmtSize(f.sizeBytes)}, ${ws.tasks.find(t => t.id === f.taskId)?.title ?? ''}`, run: () => canPrev(f) ? fa.preview(f) : ws.openTask(f.taskId) }))],
   ] as [string, Hit[]][]).filter(g => g[1].length)
     : [['Quick access', [ws.manager && { k: 'n', icon: <I n="plus" />, a: 'Create task', b: '', run: () => ws.newTask() },

@@ -165,6 +165,8 @@ public class TaskService {
     @Transactional
     public void delete(long id, Account account) {
         requireVisible(id, account, true);
+        // Files filed into a client folder belong to the client's records, so they stay and lose only the task link.
+        db.sql("UPDATE attachments SET task_id = NULL WHERE task_id = :id AND folder_id IS NOT NULL").param("id", id).update();
         db.sql("""
                 INSERT INTO storage_deletions (provider, storage_key)
                 SELECT provider, storage_key FROM attachments WHERE task_id = :id

@@ -69,6 +69,39 @@ class DriveConnection {
                 .query(Connection.class).optional();
     }
 
+    String root() {
+        return current().map(Connection::rootFolderId).orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE, "An administrator must connect Google Drive."));
+    }
+
+    /** Points the workspace at an existing private folder that the connected account can write to. */
+    synchronized void useRoot(String folderId) {
+        var connection = current().orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE, "An administrator must connect Google Drive."));
+        String token = accessToken();
+        com.fasterxml.jackson.databind.JsonNode folder;
+        try {
+            folder = drive.get().uri("/drive/v3/files/{id}?supportsAllDrives=true&fields=mimeType,trashed,driveId,capabilities(canAddChildren)", folderId)
+                    .headers(headers -> headers.setBearerAuth(token)).retrieve().body(com.fasterxml.jackson.databind.JsonNode.class);
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound missing) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The connected Google account cannot see that folder.");
+        }
+        if (folder == null || !DriveFolders.FOLDER.equals(folder.path("mimeType").asText()) || folder.path("trashed").asBoolean()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a Google Drive folder that is not in the trash.");
+        }
+        if (!folder.path("capabilities").path("canAddChildren").asBoolean()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The connected Google account cannot add files to that folder.");
+        }
+        String shared = folder.path("driveId").asText(null);
+        try {
+            requirePrivateFolder(folderId, shared, token);
+        } catch (IllegalStateException error) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
+        }
+        db.sql("UPDATE drive_connections SET root_folder_id = :root, shared_drive_id = :shared WHERE id = 1")
+                .param("root", folderId).param("shared", shared).update();
+    }
+
     Authorization authorize(String parent, String sharedDrive, String actor) {
         if (!configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Configure Google OAuth on the server.");
         var active = current();

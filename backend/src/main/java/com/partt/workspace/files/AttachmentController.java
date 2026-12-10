@@ -28,7 +28,7 @@ class AttachmentController {
     }
 
     record NewUpload(@NotBlank @Size(max = 240) String name, @NotNull @Size(max = 120) String mimeType,
-                     @Positive long sizeBytes) {}
+                     @Positive long sizeBytes, @Size(max = 200) String folderId) {}
 
     @GetMapping("/attachments")
     List<Attachment> list(@PathVariable long taskId, Principal actor) {
@@ -38,7 +38,7 @@ class AttachmentController {
     @PostMapping("/uploads")
     @ResponseStatus(HttpStatus.CREATED)
     Upload start(@PathVariable long taskId, @RequestBody @Valid NewUpload input, Principal actor) {
-        return files.start(taskId, accounts.account(actor.getName()), input.name(), input.mimeType(), input.sizeBytes());
+        return files.start(taskId, input.folderId(), accounts.account(actor.getName()), input.name(), input.mimeType(), input.sizeBytes());
     }
 
     @PostMapping("/uploads/{uploadId}/resume")
@@ -56,31 +56,8 @@ class AttachmentController {
     ResponseEntity<InputStreamResource> download(@PathVariable long taskId, @PathVariable long id, Principal actor,
             @RequestHeader(name = "Range", required = false) String range, @RequestParam(defaultValue = "false") boolean preview) {
         var file = files.file(taskId, id, accounts.account(actor.getName()));
-        long size = file.sizeBytes();
-        long start = 0;
-        long end = size - 1;
-        if (range != null) {
-            try {
-                var ranges = HttpRange.parseRanges(range);
-                if (ranges.size() != 1) return invalidRange(size);
-                start = ranges.getFirst().getRangeStart(size);
-                end = ranges.getFirst().getRangeEnd(size);
-                if (start < 0 || end < start) return invalidRange(size);
-            } catch (IllegalArgumentException error) {
-                return invalidRange(size);
-            }
-        }
-        boolean inline = preview && FileTypes.preview(file.mimeType());
-        long length = end - start + 1;
-        var response = ResponseEntity.status(range == null ? HttpStatus.OK : HttpStatus.PARTIAL_CONTENT)
-                .contentLength(length).contentType(inline ? MediaType.parseMediaType(file.mimeType()) : MediaType.APPLICATION_OCTET_STREAM)
-                .cacheControl(CacheControl.noStore()).header(HttpHeaders.ACCEPT_RANGES, "bytes")
-                .header(HttpHeaders.CONTENT_DISPOSITION, (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
-                        .filename(file.name(), StandardCharsets.UTF_8).build().toString());
-        if (range != null) response.header(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + size);
-        if (inline) response.header("Content-Security-Policy", "sandbox");
-        // Bound the local stream to the requested range before handing it to the HTTP converter.
-        return response.body(new InputStreamResource(new LimitedInputStream(files.open(file, start, length), length)));
+        return FileResponses.stream(file.name(), file.mimeType(), file.sizeBytes(), range, preview,
+                (offset, length) -> files.open(file, offset, length));
     }
 
     @DeleteMapping("/attachments/{id}")
@@ -88,10 +65,5 @@ class AttachmentController {
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
     void delete(@PathVariable long taskId, @PathVariable long id, Principal actor) {
         files.delete(taskId, id, accounts.account(actor.getName()));
-    }
-
-    private ResponseEntity<InputStreamResource> invalidRange(long size) {
-        return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
-                .header(HttpHeaders.CONTENT_RANGE, "bytes */" + size).build();
     }
 }
