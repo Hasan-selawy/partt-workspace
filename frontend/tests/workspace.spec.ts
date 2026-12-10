@@ -301,8 +301,11 @@ test('a manager moves a task by mouse and keyboard between calendar dates and bo
     await expect(handle).toBeFocused()
     await page.keyboard.press('Space')
     await expect(page.locator('.drag-preview')).toBeVisible()
-    await page.keyboard.press('ArrowRight')
-    await expect(zone('DONE')).toHaveClass(/\bover\b/)
+    // An arrow key pressed before dnd-kit measures the columns is ignored. Done is the last column, so retrying cannot overshoot.
+    await expect(async () => {
+      await page.keyboard.press('ArrowRight')
+      await expect(zone('DONE')).toHaveClass(/\bover\b/, { timeout: 500 })
+    }).toPass()
     await page.keyboard.press('Space')
     await expect(card('DONE')).toBeVisible()
     await page.reload()
