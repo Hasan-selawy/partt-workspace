@@ -35,3 +35,9 @@ a.btn{text-decoration:none}
 .flib.over{outline-color:var(--blue);background:var(--blueb)}
 .libdrop{display:flex;align-items:center;gap:6px;margin-top:14px}
 .rootf{align-items:end;margin-top:16px}
+.snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:40}
+.snowon{color:var(--blue)}
+.snowp{display:grid;gap:14px;padding:4px 2px}
+.snowr{display:grid;gap:6px;font-size:13px;font-weight:500}
+.snowr input{width:100%;accent-color:var(--blue)}
+.snowr small{display:flex;justify-content:space-between;color:var(--ink2);font-weight:400}

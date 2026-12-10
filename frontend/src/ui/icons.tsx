@@ -3,7 +3,7 @@ import {
   ChevronLeft, ChevronRight, Circle, CircleAlert, CircleCheck, CircleCheckBig, CircleDotDashed, Clock, CloudUpload, Copy, Download,
   Ellipsis, ExternalLink, Eye, EyeOff, FileArchive, FileImage, FileText, FileVideo, Folder, FolderPlus, Globe, HardDrive, Image, Import, Info, KeyRound,
   LayoutDashboard, LayoutGrid, Link, List, ListChecks, Lock, LogOut, MapPin, Menu, Minus, Monitor, Moon, PanelLeft, Paperclip, Pencil, PenTool,
-  Plus, Power, RefreshCw, RotateCcw, Search, Settings, SquareCheck, SquareKanban, Sun, Table, Trash2, TriangleAlert, Upload, User,
+  Plus, Power, RefreshCw, RotateCcw, Search, Settings, Snowflake, SquareCheck, SquareKanban, Sun, Table, Trash2, TriangleAlert, Upload, User,
   UserPlus, Users, X, type LucideIcon,
 } from 'lucide-react'
 import { cx } from '../lib/model'
@@ -18,7 +18,7 @@ const ICONS: Record<string, LucideIcon> = {
   'hard-drive': HardDrive, 'image': Image, 'import': Import, 'info': Info, 'key-round': KeyRound, 'layout-dashboard': LayoutDashboard,
   'layout-grid': LayoutGrid, 'link': Link, 'list': List, 'list-checks': ListChecks, 'lock': Lock, 'log-out': LogOut, 'map-pin': MapPin,
   'menu': Menu, 'minus': Minus, 'monitor': Monitor, 'moon': Moon, 'panel-left': PanelLeft, 'paperclip': Paperclip, 'pencil': Pencil, 'pen-tool': PenTool,
-  'plus': Plus, 'power': Power, 'refresh-cw': RefreshCw, 'rotate-ccw': RotateCcw, 'search': Search, 'settings': Settings,
+  'plus': Plus, 'power': Power, 'refresh-cw': RefreshCw, 'rotate-ccw': RotateCcw, 'search': Search, 'settings': Settings, 'snowflake': Snowflake,
   'square-check': SquareCheck, 'square-kanban': SquareKanban, 'sun': Sun, 'table': Table, 'trash-2': Trash2,
   'triangle-alert': TriangleAlert, 'upload': Upload, 'user': User, 'user-plus': UserPlus, 'users': Users, 'x': X,
 }

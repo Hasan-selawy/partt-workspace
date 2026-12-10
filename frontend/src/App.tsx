@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { getSession, login, logout, message } from './api'
 import { canPrev, FilesPage, Thumb, Tray, useFileActions } from './files'
+import { Snowfall, SnowButton } from './snow'
 import { byUrg, count, cx, open_, remain, rName } from './lib/model'
 import { fmtSize, pl } from './lib/time'
 import { CalendarPage } from './pages/calendar'
@@ -91,7 +92,7 @@ function Top() {
   return <header className="top">{parent ? <nav className="bc" aria-label="Breadcrumb"><a href={'#' + parent[1]}>{parent[0]}</a><I n="chevron-right" s={15} /><span aria-current="page">{t}</span></nav>
     : own ? <div className="ttl">{t}</div> : <h1 className="ttl">{t}</h1>}
     <button type="button" className="gs" aria-label="Search" onClick={() => ws.setSearch(true)}><I n="search" s={17} /><span>Search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></button>
-    <div className="tr">{!own && ws.manager && <Btn k="pri" icon="plus" className="qc" onClick={() => ws.newTask()}>Create task</Btn>}
+    <div className="tr"><SnowButton />{!own && ws.manager && <Btn k="pri" icon="plus" className="qc" onClick={() => ws.newTask()}>Create task</Btn>}
       <button type="button" className="me" aria-label={'Account menu, ' + ws.user.name} onClick={userMenu}><Av p={ws.user} s={32} /></button></div></header>
 }
 
@@ -179,7 +180,7 @@ function Shell() {
     <Sidebar /><div className="body"><Top /><main id="main" tabIndex={-1}><View /></main><TabBar /></div>
     {ws.openId != null && <TaskPanel key={ws.openId} id={ws.openId} />}
     {ws.form && <TaskForm key={ws.form.task?.id ?? 'new'} task={ws.form.task} ctx={ws.form.ctx} />}
-    {ws.search && <GlobalSearch />}<Tray /><UIHost /></div>
+    {ws.search && <GlobalSearch />}<Tray /><Snowfall /><UIHost /></div>
 }
 
 export function App() {
