@@ -52,10 +52,12 @@ export const Units = ({ ts }: { ts: Task[] }) => {
 
 function TeamLoad() {
   const ws = useWS()
-  const l = ws.assignable.map(p => { const ts = ws.tasks.filter(t => t.assignees.some(a => a.id === p.id)); return { p, ts, k: count(ts, ws.today) } })
+  // Employees who see every task have no team list, so take the people from the tasks themselves.
+  const people = ws.manager ? ws.assignable : [...new Map(ws.tasks.flatMap(t => t.assignees).map(p => [p.id, p])).values()]
+  const l = people.map(p => { const ts = ws.tasks.filter(t => t.assignees.some(a => a.id === p.id)); return { p, ts, k: count(ts, ws.today) } })
     .sort((a, b) => b.k.open - a.k.open)
   return <section className="sec"><div className="sech"><h2>Team workload</h2><p className="hint">One block is one active task</p></div>
-    {l.length ? <div className="tl">{l.map(({ p, ts, k }) => <a key={p.id} className="tlr" href={'#person-' + p.id}><Av p={p} s={32} />
+    {l.length ? <div className="tl">{l.map(({ p, ts, k }) => <a key={p.id} className="tlr" href={ws.manager ? '#person-' + p.id : undefined}><Av p={p} s={32} />
       <div className="tln"><b>{p.name}</b><small>{k.next ? 'Next: ' + (left(k.next, ws.today) === 0 ? 'today' : fmtDay(k.next.deadline!)) : 'No upcoming deadline'}</small></div>
       <div className="tlb"><Units ts={ts} /><small>{loadWord(k.open)}</small></div>
       <dl><div><dt>Active</dt><dd>{k.open}</dd></div><div><dt>Done</dt><dd>{k.done}</dd></div><div className={k.late ? 'bad' : undefined}><dt>Overdue</dt><dd>{k.late}</dd></div></dl></a>)}</div>
@@ -64,8 +66,8 @@ function TeamLoad() {
 
 function ClientProg() {
   const ws = useWS(), l = ws.clients.filter(c => !c.archived).map(c => ({ c, k: count(ws.tasks.filter(t => t.clientId === c.id), ws.today) }))
-  return <section className="sec"><div className="sech"><h2>Client progress</h2><a className="more" href="#clients">All clients</a></div>
-    <div className="cpl">{l.map(({ c, k }) => <a key={c.id} className="cpr" href={'#client-' + c.id}><b>{c.name}</b><span className="cpn">{k.done} of {k.all} done, {k.open} left</span>
+  return <section className="sec"><div className="sech"><h2>Client progress</h2>{ws.seeAll && <a className="more" href="#clients">All clients</a>}</div>
+    <div className="cpl">{l.map(({ c, k }) => <a key={c.id} className="cpr" href={ws.seeAll ? '#client-' + c.id : undefined}><b>{c.name}</b><span className="cpn">{k.done} of {k.all} done, {k.open} left</span>
       <Bar v={k.all ? k.done / k.all * 100 : 0} label={c.name + ' progress'} />
       <span className={cx('cpd', k.late && 'bad')}>{k.late ? pl(k.late, 'overdue', 'overdue') : k.next ? (left(k.next, ws.today) === 0 ? 'Due today' : 'Next ' + fmtDay(k.next.deadline!)) : 'No deadline'}</span></a>)}</div></section>
 }
@@ -78,10 +80,11 @@ export function Dashboard() {
   return <div className="page dash"><div className="hero"><div><h1>{greet()}, {first(ws.user.name)}</h1><p>{fmtLong(ws.today)}. {k.open ? <>{pl(k.open, 'open task')} across {pl(cl, 'client')}
     {k.late || k.today ? <>: <b>{k.late} overdue</b> and <b>{k.today} due today</b></> : ', nothing overdue'}.</> : 'No open tasks yet.'}</p></div>
     <div className="brow"><Btn icon="monitor" onClick={() => ws.go('wall')}>Wall display</Btn><CreateBtn /></div></div>
-    {k.all === 0 ? <Empty title="No tasks yet" text="Create the first task, or bring in the team’s spreadsheet. Deadlines and workload appear here as soon as there is something to track.">
-      <div className="brow"><CreateBtn /><Btn icon="import" onClick={() => ws.go('setup-import')}>Import from Google Sheets</Btn></div></Empty> : <>
+    {k.all === 0 ? (ws.manager ? <Empty title="No tasks yet" text="Create the first task, or bring in the team’s spreadsheet. Deadlines and workload appear here as soon as there is something to track.">
+      <div className="brow"><CreateBtn /><Btn icon="import" onClick={() => ws.go('setup-import')}>Import from Google Sheets</Btn></div></Empty>
+      : <Empty title="No tasks yet" text="Your deadlines and progress appear here as soon as someone assigns you a task." />) : <>
       <nav className="stats" aria-label="Overview">{st.map(([n, v, f, ic, c]) => <button type="button" key={n} className={c} onClick={() => ws.openTasks(f)}><span><I n={ic} s={17} />{n}</span><strong>{v}</strong></button>)}</nav>
-      <Strip sel={sel} onSel={setSel} /><div className="duo"><Attention sel={sel} onSel={setSel} /><div className="side"><TeamLoad /><ClientProg /></div></div></>}</div>
+      <Strip sel={sel} onSel={setSel} /><div className="duo"><Attention sel={sel} onSel={setSel} /><div className="side">{ws.seeAll && <TeamLoad />}<ClientProg /></div></div></>}</div>
 }
 
 export function MyTasks() {

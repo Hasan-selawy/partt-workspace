@@ -73,7 +73,7 @@ export const inputOf = (t: Task): TaskInput => ({
   priority: t.priority, status: t.status, assigneeIds: t.assignees.map(p => p.id),
 })
 
-const MANAGER_ONLY = ['dashboard', 'team']
+const MANAGER_ONLY = ['team']
 const SEE_ALL = ['tasks', 'clients']
 export const homeRoute = (manager: boolean) => manager ? 'dashboard' : 'my-tasks'
 const LEGACY: Record<string, string> = { drive: 'setup-drive', profile: 'setup-account', settings: 'app-settings' }
@@ -87,7 +87,7 @@ function resolve(hash: string, a: Access) {
   if (r === 'my-tasks') return a.assignable ? r : home
   if (MANAGER_ONLY.includes(r)) return a.manager ? r : home
   if (SEE_ALL.includes(r)) return a.seeAll ? r : home
-  return ['board', 'calendar', 'files', 'app-settings', 'wall'].includes(r) ? r : home
+  return ['dashboard', 'board', 'calendar', 'files', 'app-settings', 'wall'].includes(r) ? r : home
 }
 
 export function WorkspaceProvider({ session, onSession, children }: { session: Session; onSession: (s: Session, notice?: string) => void; children: ReactNode }) {
@@ -238,7 +238,10 @@ export function WorkspaceProvider({ session, onSession, children }: { session: S
     user, manager, admin, seeAll, demo: session.demo, today, tasks, clients, clientRecords, team, files, loading, failure, stale, reload, route, go,
     filter: k => filters[k] ?? blankT(),
     setFilter: (k, f) => setFilters(all => ({ ...all, [k]: typeof f === 'function' ? f(all[k] ?? blankT()) : f })),
-    openTasks: f => { setFilters(all => ({ ...all, tasks: { ...blankT(), ...f } })); go('tasks') },
+    openTasks: f => {
+      const target = seeAll ? 'tasks' : 'mine'
+      setFilters(all => ({ ...all, [target]: { ...blankT(), ...f } })); go(seeAll ? 'tasks' : 'my-tasks')
+    },
     openId, openTask: id => { setOpenId(id); setSearch(false) },
     form, newTask: ctx => { if (manager) { setOpenId(null); setSearch(false); setForm({ ctx }) } },
     editTask: t => setForm({ task: t }), closeForm: () => setForm(null),

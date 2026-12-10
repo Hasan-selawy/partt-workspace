@@ -49,7 +49,7 @@ function Login({ demo, notice, onLogin }: { demo: boolean; notice: string; onLog
 }
 
 // m: managers and admins, s: anyone who sees every task, e: anyone who can be assigned tasks, a: everyone.
-const NAV: [string, string, IconName, 'm' | 's' | 'e' | 'a'][] = [['dashboard', 'Dashboard', 'layout-dashboard', 'm'], ['my-tasks', 'My tasks', 'circle-check-big', 'e'],
+const NAV: [string, string, IconName, 'm' | 's' | 'e' | 'a'][] = [['dashboard', 'Dashboard', 'layout-dashboard', 'a'], ['my-tasks', 'My tasks', 'circle-check-big', 'e'],
   ['tasks', 'All tasks', 'list-checks', 's'], ['board', 'Board', 'square-kanban', 'a'], ['calendar', 'Calendar', 'calendar', 'a'], ['clients', 'Clients', 'briefcase', 's'],
   ['team', 'Team', 'users', 'm'], ['files', 'Files', 'folder', 'a'], ['app-settings', 'Settings', 'settings', 'a']]
 
@@ -97,7 +97,7 @@ function Top() {
 
 function TabBar() {
   const { ws, pr, nav, on, badge, signOut, toggleDark } = useShell(), pk = usePickers()
-  const L = ws.manager ? ['dashboard', 'tasks', '+', 'clients'] : ['my-tasks', 'board', 'calendar', 'files'], rest = nav.filter(n => !L.includes(n[0]))
+  const L = ws.manager ? ['dashboard', 'tasks', '+', 'clients'] : ['my-tasks', 'dashboard', 'board', 'calendar'], rest = nav.filter(n => !L.includes(n[0]))
   const more = (e: React.MouseEvent) => pk.pop(e, () => <>{rest.map(([k, n, ic]) => <MI key={k} icon={ic} onClick={() => { pk.closePop(); ws.go(k) }}>{n}</MI>)}<hr />
     <MI icon="monitor" onClick={() => { pk.closePop(); ws.go('wall') }}>Wall display</MI>
     <MI icon={pr.dark ? 'sun' : 'moon'} onClick={() => { pk.closePop(); toggleDark() }}>{pr.dark ? 'Light mode' : 'Dark mode'}</MI>
