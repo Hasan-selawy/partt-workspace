@@ -65,3 +65,12 @@ jobs:
         with:
           name: playwright-test-results
           path: frontend/test-results
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Single-service image used on Render
+        run: docker build -t partt-workspace .
+      - name: Docker Compose images
+        run: docker compose build

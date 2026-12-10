@@ -18,9 +18,9 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Runs on a real server because MockMvc skips the error dispatch that sendError triggers.
+// Runs on a real server because MockMvc skips the error dispatch that sendError triggers and the welcome-page forward.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "partt.demo=true")
-class LoginLimitHttpTest {
+class ServerHttpTest {
     private static final String SCHEMA = "test_" + UUID.randomUUID().toString().replace("-", "");
     @LocalServerPort int port;
     @Autowired ObjectMapper json;
@@ -49,6 +49,24 @@ class LoginLimitHttpTest {
         var throttled = client.send(login, HttpResponse.BodyHandlers.discarding());
         assertThat(throttled.statusCode()).isEqualTo(429);
         assertThat(throttled.headers().firstValue("Retry-After")).hasValue("600");
+    }
+
+    @Test
+    void servesTheBrowserAppWithoutSignInAndWithSecurityHeaders() throws Exception {
+        var client = HttpClient.newHttpClient();
+        var page = client.send(HttpRequest.newBuilder(uri("/")).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("PARTT Workspace test page");
+        assertThat(page.headers().firstValue("Content-Security-Policy")).hasValueSatisfying(csp -> assertThat(csp).contains("frame-ancestors 'none'"));
+        assertThat(page.headers().firstValue("Referrer-Policy")).hasValue("strict-origin-when-cross-origin");
+        assertThat(page.headers().firstValue("Cache-Control")).hasValueSatisfying(cache -> assertThat(cache).contains("no-cache"));
+
+        var asset = client.send(HttpRequest.newBuilder(uri("/assets/app-test.js")).build(), HttpResponse.BodyHandlers.discarding());
+        assertThat(asset.statusCode()).isEqualTo(200);
+        assertThat(asset.headers().firstValue("Cache-Control")).hasValueSatisfying(cache -> assertThat(cache).contains("max-age=31536000", "immutable"));
+
+        assertThat(client.send(HttpRequest.newBuilder(uri("/api/tasks")).build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(401);
+        assertThat(client.send(HttpRequest.newBuilder(uri("/actuator")).build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isIn(401, 403);
     }
 
     private URI uri(String path) {

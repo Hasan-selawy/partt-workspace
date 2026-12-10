@@ -1,0 +1,47 @@
+# One free Render web service built from the root Dockerfile, with Supabase as the database.
+# Setup steps: docs/deploy-render-supabase.md
+services:
+  - type: web
+    name: partt-workspace
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: production
+      - key: PARTT_DEMO
+        value: "false"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: STORAGE_PROVIDER
+        value: drive
+      # The Supabase free pooler allows about 15 connections per project.
+      - key: DATABASE_POOL_SIZE
+        value: "5"
+      # Supabase publishes the public schema through its Data API, so keep the app's tables elsewhere.
+      - key: SPRING_DATASOURCE_HIKARI_SCHEMA
+        value: partt
+      - key: SPRING_FLYWAY_SCHEMAS
+        value: partt
+      - key: DATABASE_URL
+        sync: false
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: PARTT_ADMIN_EMAIL
+        sync: false
+      - key: PARTT_ADMIN_PASSWORD
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_OAUTH_REDIRECT_URI
+        sync: false
+      - key: DRIVE_ENCRYPTION_KEY
+        sync: false

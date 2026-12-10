@@ -1,6 +1,6 @@
 # Architecture
 
-PARTT is a single Spring Boot application with packages grouped around accounts, clients, tasks, calendar, and file storage. React renders the views and talks to Spring through a same-origin Nginx proxy. During development, Vite proxies requests to Spring.
+PARTT is a single Spring Boot application with packages grouped around accounts, clients, tasks, calendar, and file storage. React renders the views and talks to Spring through a same-origin Nginx proxy. During development, Vite proxies requests to Spring. The single-service image in the root `Dockerfile`, used on Render, serves the built React app from Spring Boot instead of Nginx.
 
 ```mermaid
 flowchart LR

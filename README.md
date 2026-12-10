@@ -117,6 +117,8 @@ Sign in as an administrator and open [Swagger UI](http://localhost:3000/swagger-
 
 ## Production deployment
 
+To run on free hosting, follow [Deploy on Render with Supabase](docs/deploy-render-supabase.md). It uses `render.yaml` and the root `Dockerfile`, which bundles the browser app into the Spring Boot service. The steps below describe a self-hosted Docker Compose deployment.
+
 Deploy a single backend replica behind the frontend proxy and a TLS-terminating internal ingress. Keep PostgreSQL and the backend on the private Compose network. Limit ingress to your organization and keep the port bound to loopback when the HTTPS proxy runs on the same host.
 
 1. On the server, copy `.env.production.example` to `.env`. It sets `PARTT_PROFILE=production`, `PARTT_DEMO=false`, `COOKIE_SECURE=true`, and `STORAGE_PROVIDER=drive`. Start with a fresh database.
@@ -144,7 +146,7 @@ docker compose exec -T db sh -c 'pg_restore --no-owner -U "$POSTGRES_USER" -d pa
 
 For an actual cutover, stop application writes, deploy against the restored database, then verify account access, task counts, and downloads. Drive content follows your organization’s Drive recovery and retention policy. For a demo workspace, archive the mock files volume alongside the database if the demo uploads matter.
 
-[Architecture](docs/architecture.md) · [Google Drive setup](docs/google-drive.md) · [Implementation checklist](docs/implementation-checklist.md)
+[Architecture](docs/architecture.md) · [Deploy on Render with Supabase](docs/deploy-render-supabase.md) · [Google Drive setup](docs/google-drive.md) · [Implementation checklist](docs/implementation-checklist.md)
 
 ## Wall display
 

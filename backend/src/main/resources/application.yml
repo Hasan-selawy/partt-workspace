@@ -1,5 +1,8 @@
 server:
-  port: ${SERVER_PORT:8080}
+  # Hosting platforms such as Render assign the port through PORT.
+  port: ${SERVER_PORT:${PORT:8080}}
+  # Trust X-Forwarded-* only from private-network proxies, so sign-in limits see the visitor's address.
+  forward-headers-strategy: native
   servlet:
     session:
       timeout: 8h
@@ -15,6 +18,9 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/partt}
     username: ${POSTGRES_USER:partt}
     password: ${POSTGRES_PASSWORD:partt-local}
+    hikari:
+      # Keep this below the database's connection allowance, for example 5 for the Supabase free pooler.
+      maximum-pool-size: ${DATABASE_POOL_SIZE:10}
   servlet:
     multipart:
       max-file-size: 10MB

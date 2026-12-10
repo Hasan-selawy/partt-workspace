@@ -9,6 +9,8 @@ server {
     root /usr/share/nginx/html;
     server_tokens off;
     access_log /dev/stdout combined if=$partt_access_log;
+    # Hosting platforms give a redeployed backend a new private address, so look it up again instead of caching it.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
 
     # Upload requests contain at most 4 MiB per chunk. CSVs are limited to 2 MiB by Spring.
     client_max_body_size 5m;
@@ -17,9 +19,11 @@ server {
     add_header Referrer-Policy strict-origin-when-cross-origin always;
 
     location ~ ^/(api/|swagger-ui(?:/|\.html)|v3/api-docs(?:/|$)) {
-        proxy_pass http://backend:8080;
+        set $partt_api ${API_UPSTREAM};
+        proxy_pass $partt_api;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_request_buffering off;
         proxy_buffering off;
         proxy_read_timeout 120s;
