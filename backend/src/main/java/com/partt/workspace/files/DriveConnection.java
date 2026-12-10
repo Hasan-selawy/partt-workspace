@@ -180,7 +180,10 @@ class DriveConnection {
         }
         String cursor = "";
         do {
-            var page = drive.get().uri("/drive/v3/files/{id}/permissions?supportsAllDrives=true&fields=nextPageToken,permissions(type)&pageToken={cursor}", id, cursor)
+            // Drive rejects an empty pageToken as expired, so only send it for later pages.
+            String uri = "/drive/v3/files/{id}/permissions?supportsAllDrives=true&fields=nextPageToken,permissions(type)"
+                    + (cursor.isEmpty() ? "" : "&pageToken={cursor}");
+            var page = drive.get().uri(uri, id, cursor)
                     .headers(headers -> headers.setBearerAuth(token)).retrieve().body(com.fasterxml.jackson.databind.JsonNode.class);
             if (page == null) throw new IllegalStateException("The Drive folder permissions could not be verified.");
             for (var permission : page.path("permissions")) {
