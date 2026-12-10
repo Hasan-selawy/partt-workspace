@@ -3,12 +3,12 @@ import { usePrefs } from './state'
 import { usePickers } from './ui/layers'
 import { IBtn, Sw } from './ui/parts'
 
-/** Seasonal snowfall, remembered per browser. Size and speed run from 1 to 5. */
+/** Seasonal snowfall, on until someone turns it off in their browser. Size and speed run from 1 to 5. */
 type Snow = { on: boolean; size: number; speed: number }
 const KEY = 'partt-snow'
 const subs = new Set<() => void>()
 let snow: Snow = (() => {
-  try { return { on: false, size: 3, speed: 3, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return { on: false, size: 3, speed: 3 } }
+  try { return { on: true, size: 3, speed: 3, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return { on: true, size: 3, speed: 3 } }
 })()
 const setSnow = (patch: Partial<Snow>) => { snow = { ...snow, ...patch }; localStorage.setItem(KEY, JSON.stringify(snow)); subs.forEach(f => f()) }
 const useSnow = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, () => snow)
