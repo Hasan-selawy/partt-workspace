@@ -7,16 +7,20 @@ import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.security.Principal;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/drive")
 @PreAuthorize("hasRole('ADMIN')")
 class DriveController {
+    private static final Logger log = LoggerFactory.getLogger(DriveController.class);
     private static final String STATE_KEY = DriveController.class.getName() + ".state";
     private final DriveConnection connection;
     private final String provider;
@@ -54,8 +58,18 @@ class DriveController {
             connection.connect(saved, state, code, actor.getName());
             return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/#drive")).build();
         } catch (RuntimeException error) {
-            // Remote API responses may contain sensitive credential or session details.
+            // Remote API responses may contain sensitive credential or session details, so keep them out of the page.
+            log.warn("Google Drive authorization failed: {}", reason(error));
             return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/?driveError=1#drive")).build();
         }
+    }
+
+    // Google's OAuth and Drive error bodies carry an error code and message, never tokens.
+    private static String reason(RuntimeException error) {
+        if (error instanceof RestClientResponseException response) {
+            String body = response.getResponseBodyAsString().replaceAll("\\s+", " ");
+            return response.getStatusCode().value() + " " + body.substring(0, Math.min(body.length(), 600));
+        }
+        return error.getClass().getSimpleName() + ": " + error.getMessage();
     }
 }
